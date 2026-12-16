@@ -104,6 +104,7 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
   const carried = useRef<string[]>([])
   const dragCount = useRef(0)
   const edgeKeys = useRef(new Map<string, string>())
+  const planned = useRef<{ relationships: object; lines: object; elements: object; key: string } | null>(null) // What the lines were last worked out from.
   const lineUpWith = useRef<Rect[]>([]) // The boxes that stay put during a drag.
   const [guides, setGuides] = useState<Guides>({ x: [], y: [] })
   const connectingRef = useRef(false)
@@ -249,6 +250,11 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
   // An edge shows only when both ends are in this diagram. Lines that end on the same side of a box are spread out,
   // and they follow the boxes while these are dragged.
   useEffect(() => {
+    // A drag step that leaves every box where it was gives the same lines, so they are not worked out again.
+    const key = `${diagramId}|${[...dragStarts.current.keys()].join()}|${nodes.map((n) => `${n.id},${n.position.x},${n.position.y},${n.measured?.width},${n.measured?.height}`).join(';')}`
+    const last = planned.current
+    if (last && last.relationships === relationships && last.lines === lines && last.elements === elements && last.key === key) return
+    planned.current = { relationships, lines, elements, key }
     const boxes = new Map(nodes.map((n) => [n.id, { x: n.position.x, y: n.position.y, width: n.measured?.width ?? 0, height: n.measured?.height ?? 0, ...(elements[n.id]?.type === 'use_case' && { ellipse: true }) }]))
     const shown = Object.values(relationships).filter((r) => boxes.has(r.from) && boxes.has(r.to)).map(drawnAs)
     // The ends that are not placed by hand are worked out for the boxes as they are now, so lines straighten while a box is dragged.

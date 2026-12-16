@@ -648,6 +648,9 @@ const findElement = (id: string, kept: Element[]) => model.elements[id] ?? kept.
 // diagram cannot hold are skipped. Returns the new ids.
 // The places the elements had when they were copied can be given, because the diagram they were on may have changed since, or
 // may no longer have them when they were cut.
+// A line's look with its bends moved along, for a line whose boxes were moved.
+const withBendsMoved = (look: DiagramLine, dx: number, dy: number): DiagramLine => (look.bends ? { ...look, bends: look.bends.map((b) => ({ x: b.x + dx, y: b.y + dy })) } : look)
+
 export function pasteElements(fromDiagramId: string, ids: string[], diagramId: string, shift: number, at?: Point, spots?: DiagramNode[], kept: Element[] = []) {
   const diagram = model.diagrams[diagramId]
   const source = { nodes: spots ?? model.diagrams[fromDiagramId]?.nodes ?? [] }
@@ -671,7 +674,7 @@ export function pasteElements(fromDiagramId: string, ids: string[], diagramId: s
       ops.push({ t: 'relationship', relationship: copy })
       // The copy is drawn the way the original was, in the diagram it was copied from.
       const look = model.lines[lineKey(fromDiagramId, r.id)]
-      if (look) ops.push({ t: 'line', line: { ...look, diagramId, relationshipId: copy.id } })
+      if (look) ops.push({ t: 'line', line: { ...withBendsMoved(look, dx, dy), diagramId, relationshipId: copy.id } })
     })
   run(ops, [...newId.values()].map((id) => ({ t: 'elementDelete' as const, id })))
   return [...newId.values()]
@@ -701,7 +704,7 @@ export function pasteAsReference(fromDiagramId: string, ids: string[], diagramId
   copies.forEach((copy, i) => ops.push({ t: 'element', element: copy }, nodeOp(diagramId, { ...spot(noted[i]), elementId: copy.id, x: spot(noted[i]).x + dx, y: spot(noted[i]).y + dy })))
   for (const r of Object.values(model.relationships)) {
     const look = model.lines[lineKey(fromDiagramId, r.id)]
-    if (look && placed.includes(r.from) && placed.includes(r.to) && !model.lines[lineKey(diagramId, r.id)]) ops.push({ t: 'line', line: { ...look, diagramId } })
+    if (look && placed.includes(r.from) && placed.includes(r.to) && !model.lines[lineKey(diagramId, r.id)]) ops.push({ t: 'line', line: { ...withBendsMoved(look, dx, dy), diagramId } })
   }
   run(ops, [
     ...copies.map((c): Op => ({ t: 'elementDelete', id: c.id })),

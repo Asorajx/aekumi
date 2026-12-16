@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { lineKey } from '../../../../frontend/core/reducer'
 import type { Element, Op, Snapshot } from '../../../../shared/schema'
 import { Relationship } from '../../../../shared/schema'
-import { canReverse, getModel, loadModel, resetRoute, reverseRelationship, setStereotype, undo, updateElement, updateLine, updateRelationship } from '../../../../frontend/core/model'
+import { canReverse, getModel, loadModel, pasteAsReference, pasteElements, resetRoute, reverseRelationship, setStereotype, undo, updateElement, updateLine, updateRelationship } from '../../../../frontend/core/model'
 
 
 /* =========================
@@ -204,5 +204,30 @@ describe('resetRoute', () => {
     undo()
     vi.useRealTimers()
     expect(getModel().lines[lineKey('d1', 'r1')].bends).toEqual([{ x: 100, y: 100 }])
+  })
+})
+
+
+/* =========================
+   Paste with bends
+   ========================= */
+
+describe('pasting a line with bends', () => {
+  const bent = [{ x: 100, y: 100 }, { x: 200, y: 140 }]
+
+  it('moves the bends of a copy with the boxes', () => {
+    loadModel(snapshot)
+    updateLine('d1', 'r1', { bends: bent })
+    pasteElements('d1', ['a', 'b'], 'd1', 20)
+    const copy = Object.values(getModel().relationships).find((r) => r.id !== 'r1' && r.type === 'composition')!
+    expect(getModel().lines[lineKey('d1', copy.id)].bends).toEqual([{ x: 120, y: 120 }, { x: 220, y: 160 }])
+    expect(getModel().lines[lineKey('d1', 'r1')].bends).toEqual(bent)
+  })
+
+  it('moves the bends of a line that is put into another diagram with the boxes', () => {
+    loadModel({ ...snapshot, diagrams: [...snapshot.diagrams, { id: 'd3', type: 'class', name: 'Three', nodes: [] }] })
+    updateLine('d1', 'r1', { bends: bent })
+    pasteAsReference('d1', ['a', 'b'], 'd3', 20)
+    expect(getModel().lines[lineKey('d3', 'r1')].bends).toEqual([{ x: 120, y: 120 }, { x: 220, y: 160 }])
   })
 })

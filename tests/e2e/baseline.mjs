@@ -315,6 +315,7 @@ await pause(1100) // Changes to one line within a second are one step.
 await page.locator('.bend-handle:not(.add)').first().dblclick()
 await pause(400)
 results.facts.bendDoubleClickRemoves = (await bendSpot()).length === 0 && (await lineShape()) === shapeBefore
+results.facts.bendDoubleClickNoNameBox = (await page.locator('.line-name-edit').count()) === 0
 await undo()
 // With both boxes moved together the bends go with them: the line keeps its size and moves a step.
 const sizeOfLine = () => page.locator('.react-flow__edge[data-id="s9-s4"] .react-flow__edge-path').evaluate((e) => { const b = e.getBBox(); return [b.x, b.width] })
@@ -348,6 +349,13 @@ await say('Double-click on a line, to type its name')
 await page.mouse.dblclick(onLine.x, onLine.y)
 await pause(400)
 results.facts.lineNameTypedInPlace = await page.evaluate(() => !!document.activeElement?.closest('.react-flow input, .react-flow textarea, .react-flow [contenteditable]'))
+await page.keyboard.type('ab')
+await page.keyboard.press('Backspace')
+await pause(300)
+results.facts.backspaceKeepsLine = (await page.locator('.react-flow__edge[data-id="s9-s4"]').count()) === 1
+await page.getByRole('textbox', { name: 'Edit name', exact: true }).press('Escape') // Leaves the name as it was.
+await pause(300)
+results.facts.escapeLeavesName = (await page.locator('.line-name-edit').count()) === 0
 await clear()
 await page.mouse.move(20, 20)
 
@@ -474,5 +482,5 @@ fs.rmSync(folder, { recursive: true, force: true })
 console.log(JSON.stringify(results, null, 2))
 const worse = Object.entries(CEILING).flatMap(([state, limits]) => Object.entries(limits).filter(([what, most]) => results.counts[state][what] > most).map(([what, most]) => `${state}.${what} is ${results.counts[state][what]}, at most ${most}`))
 assert.deepEqual(worse, [], 'the drawing got worse')
-for (const fact of ['boxStaysAsShown', 'boxOnGrid', 'oneUndoForADrag', 'escapeCancelsADrag', 'sizeStaysAsShown', 'arrangeKeepsHandPlacedBend', 'arrangeKeepsHandPlacedName', 'arrangeKeepsHandPlacedEnd', 'pulledIntoLine', 'pulledBoxStaysAsShown', 'bendMakesLine', 'bendStaysAsShown', 'bendOnGrid', 'bendOneUndo', 'bendEscapeCancels', 'bendsGoWithBoxes', 'bendDoubleClickRemoves']) assert.equal(results.facts[fact], true, fact)
+for (const fact of ['boxStaysAsShown', 'boxOnGrid', 'oneUndoForADrag', 'escapeCancelsADrag', 'sizeStaysAsShown', 'arrangeKeepsHandPlacedBend', 'arrangeKeepsHandPlacedName', 'arrangeKeepsHandPlacedEnd', 'pulledIntoLine', 'pulledBoxStaysAsShown', 'bendMakesLine', 'bendStaysAsShown', 'bendOnGrid', 'bendOneUndo', 'bendEscapeCancels', 'bendsGoWithBoxes', 'bendDoubleClickRemoves', 'bendDoubleClickNoNameBox', 'lineHasAMenu', 'lineNameTypedInPlace', 'backspaceKeepsLine', 'escapeLeavesName']) assert.equal(results.facts[fact], true, fact)
 console.log('baseline passed')

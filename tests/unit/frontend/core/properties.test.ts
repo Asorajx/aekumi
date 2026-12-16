@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { lineKey } from '../../../../frontend/core/reducer'
 import type { Element, Op, Snapshot } from '../../../../shared/schema'
 import { Relationship } from '../../../../shared/schema'
-import { canReverse, getModel, loadModel, reverseRelationship, setStereotype, undo, updateElement, updateLine, updateRelationship } from '../../../../frontend/core/model'
+import { canReverse, getModel, loadModel, resetRoute, reverseRelationship, setStereotype, undo, updateElement, updateLine, updateRelationship } from '../../../../frontend/core/model'
 
 
 /* =========================
@@ -177,5 +177,32 @@ describe('a stereotype', () => {
     updateElement('a', { name: 'Basket', description: 'What is bought' })
     expect(stereotype()).toBe('service')
     expect(getModel().elements.a).toMatchObject({ name: 'Basket', description: 'What is bought' })
+  })
+})
+
+
+/* =========================
+   Reset route
+   ========================= */
+
+describe('resetRoute', () => {
+  beforeEach(() => loadModel(snapshot))
+
+  it('puts the route of a line back, and keeps how it looks and where its name is', () => {
+    updateLine('d1', 'r1', { bends: [{ x: 100, y: 100 }], elbowAt: 0.25, elbowOut: 30, fromAnchor: { side: 'right', offset: 0.25 }, toAnchor: { side: 'left', offset: 0.5 }, drawnFrom: { side: 'right', offset: 0.5 }, dashed: true, labelAt: 0.3 })
+    resetRoute('d1', 'r1')
+    expect(getModel().lines[lineKey('d1', 'r1')]).toMatchObject({ dashed: true, labelAt: 0.3 })
+    const look = getModel().lines[lineKey('d1', 'r1')]
+    for (const key of ['bends', 'elbowAt', 'elbowOut', 'fromAnchor', 'toAnchor', 'drawnFrom', 'drawnTo'] as const) expect(look[key]).toBeUndefined()
+  })
+
+  it('is one undo step', () => {
+    vi.useFakeTimers()
+    updateLine('d1', 'r1', { bends: [{ x: 100, y: 100 }], elbowAt: 0.25 })
+    vi.advanceTimersByTime(1100) // Changes to one line within a second are one step.
+    resetRoute('d1', 'r1')
+    undo()
+    vi.useRealTimers()
+    expect(getModel().lines[lineKey('d1', 'r1')].bends).toEqual([{ x: 100, y: 100 }])
   })
 })

@@ -372,6 +372,11 @@ html:not(.ctrl-held) .react-flow__node[data-self-refused] .anchor.connectingto:n
 }
 
 /* What a kind of line is called, written on the line, such as include. */
+/* The name of a line while it is typed: it is typed on the line, so it takes the pointer and shows a text cursor. */
+.line-name-edit {
+  cursor: text;
+}
+
 /* The strips at the sides of a picked line's name, which are dragged to change its width. */
 .line-name-handle {
   position: absolute;

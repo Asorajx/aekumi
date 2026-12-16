@@ -4,7 +4,7 @@ import type { EdgeProps, InternalNode } from '@xyflow/react'
 import { allowedRelationshipTypes } from '../../shared/relationshipRules'
 import type { Anchor, LineEnd } from '../../shared/schema'
 import { labelSize, wrapLabel } from '../../shared/layout'
-import { useModel } from '../core/model'
+import { updateRelationship, useModel } from '../core/model'
 import { endpoints, nearestOnEdge, pointOn } from './anchors'
 import type { Point, Rect } from './anchors'
 import { elbowAxis, elbowSegments, OUTER, outerBend, outerSide, pathCorners } from './elbow'
@@ -14,6 +14,8 @@ import BendHandles from './BendHandles'
 import { routeThrough } from './bends'
 import { alongRoute, clearShare, endTextPlaces } from './labelPlace'
 import LineLabel from './LineLabel'
+import { editLineName, nameToKeep, useEditingLine } from './lineName'
+import { InlineInput } from './nodes'
 import EndHandle from './EndHandle'
 import type { Drag } from './ElbowHandle'
 import { END_SHAPES, LINE_LABELS } from './lineEnds'
@@ -58,6 +60,7 @@ export function EndMarker({ id, shape, size, reach }: { id: string; shape: Exclu
 export default function AnchoredEdge({ id, source, target, data, selected: picked }: EdgeProps) {
   // With several things picked, no line shows its toolbar or handles.
   const several = useSeveralPicked((data as EdgeData).diagramId)
+  const typing = useEditingLine(id)
   const selected = picked && !several
   const { elements } = useModel()
   const [dragged, setDragged] = useState<Drag | null>(null) // What the handle has changed while it is dragged.
@@ -177,18 +180,33 @@ export default function AnchoredEdge({ id, source, target, data, selected: picke
       />
       {(relationship.label || LINE_LABELS[relationship.type] || endTexts.length > 0) && (
         <EdgeLabelRenderer>
-          {labelText && (loop ? (
+          {labelText && !typing && (loop ? (
             <div className="line-label nodrag nopan" style={{ transform: `translate(-50%, -50%) translate(${named.x}px, ${named.y}px)` }}>
               {wrapLabel(labelText)}
             </div>
           ) : (
-            <LineLabel diagramId={diagramId} id={id} text={labelText} at={nameAt} route={route} width={relationship.labelWidth} placed={relationship.labelAt !== undefined} selected={!!selected} />
+            <LineLabel diagramId={diagramId} id={id} text={labelText} at={nameAt} route={route} width={relationship.labelWidth} selected={!!selected} />
           ))}
           {endTexts.map((t) => (
             <div key={t.key} className="line-label line-end-text nodrag nopan" data-end={t.key} style={{ transform: `translate(-50%, -50%) translate(${t.x}px, ${t.y}px)` }}>
               {t.text}
             </div>
           ))}
+        </EdgeLabelRenderer>
+      )}
+      {typing && (
+        <EdgeLabelRenderer>
+          <div className="line-label line-name line-name-edit nodrag nopan" style={{ transform: `translate(-50%, -50%) translate(${(loop ? named : nameAt).x}px, ${(loop ? named : nameAt).y}px)` }}>
+            <InlineInput
+              label="Edit name"
+              value={labelText}
+              onSave={(text) => {
+                const kept = nameToKeep(text, relationship.label ?? '', LINE_LABELS[relationship.type] ?? '')
+                if (kept !== null) updateRelationship(relationship.id, { label: kept })
+              }}
+              onDone={() => editLineName(null)}
+            />
+          </div>
         </EdgeLabelRenderer>
       )}
       {moving?.refused && (

@@ -50,6 +50,7 @@ export default function BendHandles({ diagramId, id, route, bends, onDrag }: Pro
     const stop = whileDragging(() => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', release)
+      stop()
       onDrag(null)
     })
     const release = () => {
@@ -67,7 +68,7 @@ export default function BendHandles({ diagramId, id, route, bends, onDrag }: Pro
       {handles.adds
         .filter((_, i) => Math.hypot(route[i + 1].x - route[i].x, route[i + 1].y - route[i].y) >= LEAST_PART)
         .map((a, i) => (
-          <div key={`add-${i}`} className="bend-handle add nodrag nopan" aria-label="Add bend" style={{ transform: `translate(-50%, -50%) translate(${a.x}px, ${a.y}px)` }} onPointerDown={grab(a.index, true)} />
+          <div key={`add-${i}`} className="bend-handle add nodrag nopan" aria-label="Add bend" style={{ transform: `translate(-50%, -50%) translate(${a.x}px, ${a.y}px)` }} onPointerDown={grab(a.index, true)} onDoubleClick={(e) => e.stopPropagation()} />
         ))}
       {handles.points.map((p) => (
         <div
@@ -76,7 +77,7 @@ export default function BendHandles({ diagramId, id, route, bends, onDrag }: Pro
           aria-label="Bend"
           style={{ transform: `translate(-50%, -50%) translate(${p.x}px, ${p.y}px)` }}
           onPointerDown={grab(p.index, false)}
-          onDoubleClick={() => save(bends.filter((_, i) => i !== p.index))}
+          onDoubleClick={(e) => { e.stopPropagation(); save(bends.filter((_, i) => i !== p.index)) }}
         />
       ))}
     </>

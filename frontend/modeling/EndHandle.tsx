@@ -105,6 +105,7 @@ export default function EndHandle({ diagramId, id, end, at, onDrag, blocked }: P
       window.removeEventListener('keyup', ctrlChanged)
       mark()
       setConnecting(false)
+      stop()
       onDrag(null)
     })
     const release = (event: PointerEvent) => {
@@ -125,5 +126,5 @@ export default function EndHandle({ diagramId, id, end, at, onDrag, blocked }: P
     window.addEventListener('pointerup', release, { once: true })
   }
 
-  return <div className="line-end-handle nodrag nopan" style={{ transform: `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)` }} onPointerDown={grab} />
+  return <div className="line-end-handle nodrag nopan" style={{ transform: `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)` }} onPointerDown={grab} onDoubleClick={(e) => e.stopPropagation()} />
 }

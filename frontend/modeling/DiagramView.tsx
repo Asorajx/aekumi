@@ -20,7 +20,7 @@ import type { Relationship } from '../../shared/schema'
 import ContextMenu, { below, grouped } from '../components/ContextMenu'
 import type { ContextItem } from '../components/ContextMenu'
 import {
-  acceptSuggestions, addClass, addElement, addNote, addPart, addPattern, arrangeParts, orderPart, addRelationship, arrangeNodes, dismissSuggestions, getModel, moveNodes, pasteAsReference, pasteElements, placeElement, redo, removeElementsFromDiagram, removeFromDiagram, resizeNode, setCompartment, setNoteStyle, setStereotype, sizeNodes, suggestionsFor, undo,
+  acceptSuggestions, canReverse, resetRoute, reverseRelationship, updateLine, addClass, addElement, addNote, addPart, addPattern, arrangeParts, orderPart, addRelationship, arrangeNodes, dismissSuggestions, getModel, moveNodes, pasteAsReference, pasteElements, placeElement, redo, removeElementsFromDiagram, removeFromDiagram, resizeNode, setCompartment, setNoteStyle, setStereotype, sizeNodes, suggestionsFor, undo,
   useHistoryState, useModel,
 } from '../core/model'
 import { AlignIcon, ArrangeIcon, ArrangeSelectionIcon, ChevronDownIcon, DistributeIcon, PlusIcon, RedoIcon, SizeIcon, UndoIcon } from '../components/icons'
@@ -34,6 +34,7 @@ import { anchorAt, anchorFromHandle } from './anchors'
 import { planEnds } from './planEnds'
 import type { Label } from './planEnds'
 import { keepEnds, routeBetween } from './keepEnds'
+import { editLineName } from './lineName'
 import AnchoredEdge, { rectOf } from './AnchoredEdge'
 import ConnectionLine from './ConnectionLine'
 import { ConnectingContext } from './connecting'
@@ -121,6 +122,7 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
   // What is picked here is kept where every diagram keeps it, for whatever shows or edits the selection.
   const picked = usePicked(diagramId)
   useEffect(() => () => clearPicked(diagramId), [diagramId])
+  useEffect(() => () => editLineName(null), [diagramId])
 
   // Whether Ctrl is held. It is not React state, so pressing it does not redraw the diagram.
   // While it is held, lines ignore the anchors.
@@ -143,6 +145,7 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
   const [grid] = useGrid()
   const [snap] = useSnap()
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null)
+  const [lineMenu, setLineMenu] = useState<{ x: number; y: number; id: string } | null>(null)
   const [addMenu, setAddMenu] = useState<{ x: number; y: number } | null>(null)
   const [arrangeMenu, setArrangeMenu] = useState<{ x: number; y: number; kind: 'align' | 'distribute' | 'size' | 'direction' } | null>(null)
   const [paneMenu, setPaneMenu] = useState<{ x: number; y: number; at: { x: number; y: number } } | null>(null)
@@ -841,6 +844,24 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
     ...(nodes.length ? (['separator', { label: 'Select all', shortcut: 'Ctrl+A', onSelect: selectAll }] as ContextItem[]) : []),
   ]
 
+  // A line has its name and direction, its route, and the way to take it away.
+  const lineItems = (id: string): ContextItem[] => {
+    const look = lines[lineKey(diagramId, id)]
+    const routed = !!look && (!!look.bends?.length || [look.elbowAt, look.elbowOut, look.fromAnchor, look.toAnchor, look.drawnFrom, look.drawnTo].some((v) => v !== undefined && v !== null))
+    const named = !!look && (look.labelAt !== undefined || look.labelWidth !== undefined)
+    return grouped(
+      [
+        { label: 'Edit name', onSelect: () => editLineName(id) },
+        { label: 'Reverse direction', disabled: !canReverse(id), onSelect: () => reverseRelationship(id) },
+      ],
+      [
+        { label: 'Reset route', disabled: !routed, onSelect: () => resetRoute(diagramId, id) },
+        { label: 'Reset name place', disabled: !named, onSelect: () => updateLine(diagramId, id, { labelAt: undefined, labelWidth: undefined }) },
+      ],
+      [{ label: 'Delete', shortcut: 'Delete', danger: true, onSelect: () => removeElementsFromDiagram(diagramId, [], [id]) }],
+    )
+  }
+
   const menuItems = (id: string): ContextItem[] => {
     const linked = Object.values(tasks).filter((t) => t.elementIds.includes(id))
     const el = elements[id]
@@ -1019,6 +1040,14 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
           e.preventDefault()
           setMenu({ x: e.clientX, y: e.clientY, id: n.id })
         }}
+        onEdgeContextMenu={(e, edge) => {
+          e.preventDefault()
+          // The line is picked first, as it is by a click.
+          setNodes((prev) => prev.map((n) => (n.selected ? { ...n, selected: false } : n)))
+          setEdges((prev) => prev.map((x) => (!!x.selected === (x.id === edge.id) ? x : { ...x, selected: x.id === edge.id })))
+          setLineMenu({ x: e.clientX, y: e.clientY, id: edge.id })
+        }}
+        onEdgeDoubleClick={(_, edge) => editLineName(edge.id)}
         deleteKeyCode={['Backspace', 'Delete']}
         // A box that is deleted takes its lines with it on the screen, but they stay in the model, as when it is taken off from the menu. Only
         // the lines that were picked are deleted. It is one step, so one Undo brings back all of it.
@@ -1081,6 +1110,7 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
       {arrangeMenu && <ContextMenu x={arrangeMenu.x} y={arrangeMenu.y} items={arrangeMenu.kind === 'align' ? alignItems : arrangeMenu.kind === 'distribute' ? distributeItems : arrangeMenu.kind === 'direction' ? directionItems : sizeItems} onClose={() => setArrangeMenu(null)} />}
       {addMenu && <ContextMenu x={addMenu.x} y={addMenu.y} items={addItems()} onClose={() => setAddMenu(null)} />}
       {paneMenu && <ContextMenu x={paneMenu.x} y={paneMenu.y} items={paneItems(paneMenu.at)} onClose={() => setPaneMenu(null)} />}
+      {lineMenu && <ContextMenu x={lineMenu.x} y={lineMenu.y} items={lineItems(lineMenu.id)} onClose={() => setLineMenu(null)} />}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.id)} onClose={() => setMenu(null)} />}
     </section>
   )

@@ -1219,6 +1219,12 @@ export function updateLine(diagramId: string, relationshipId: string, patch: Lin
   run([op], [back], `line:${lineKey(diagramId, relationshipId)}`)
 }
 
+// Puts the route of a line back: its bends, its bend place, and the ends it was given, so the line is routed by itself again. How it looks and
+// where its name is are kept.
+export function resetRoute(diagramId: string, relationshipId: string) {
+  updateLine(diagramId, relationshipId, { bends: undefined, elbowAt: undefined, elbowOut: undefined, fromAnchor: undefined, toAnchor: undefined, drawnFrom: undefined, drawnTo: undefined })
+}
+
 // Changing the kind of a line gives it the look of that kind, so the changes made to the old look are dropped in every diagram.
 // A kind the two elements cannot have is ignored.
 export function setRelationshipType(id: string, type: RelationshipType) {

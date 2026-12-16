@@ -1,6 +1,7 @@
 import { useReactFlow } from '@xyflow/react'
 import type { Anchor } from '../../shared/schema'
 import { updateLine } from '../core/model'
+import { editLineName } from './lineName'
 import { slideEnd } from './anchors'
 import { whileDragging } from './canvasKeys'
 import type { Point, Rect } from './anchors'
@@ -42,7 +43,7 @@ const SEGMENT = 12
 // the moving part across the line, or either end part along it, moves the bend, which always moves on the grid.
 // Dragging the moving part along the line shifts the whole line sideways, and dragging an end part
 // along its box moves only that end. The ends hop to the crosses they reach and keep them. A drag does one of
-// these, not both. Double-click to put the bend back in the middle and let the ends choose their crosses again.
+// these, not both. Double-click to type the name of the line.
 // The line follows the pointer while it is dragged, and the change is saved when it is let go, as one step.
 export default function ElbowHandle({ diagramId, id, axis, segments, start, end, outer, fromBox, toBox, fromSide, toSide, onDrag }: Props) {
   const { screenToFlowPosition } = useReactFlow()
@@ -76,6 +77,7 @@ export default function ElbowHandle({ diagramId, id, axis, segments, start, end,
     const stop = whileDragging(() => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', release)
+      stop()
       onDrag(null)
     })
     const release = () => {
@@ -89,8 +91,6 @@ export default function ElbowHandle({ diagramId, id, axis, segments, start, end,
     window.addEventListener('pointerup', release, { once: true })
   }
 
-  const reset = () => updateLine(diagramId, id, { bends: undefined, elbowAt: undefined, elbowOut: undefined, fromAnchor: undefined, toAnchor: undefined, drawnFrom: undefined, drawnTo: undefined })
-
   return (
     <>
       {segments.map(({ part, a, b }) => {
@@ -103,7 +103,7 @@ export default function ElbowHandle({ diagramId, id, axis, segments, start, end,
             className={`elbow-segment nodrag nopan ${sideways ? 'sideways' : 'upright'}`}
             style={{ ...size, transform: `translate(${Math.min(a.x, b.x) - (sideways ? 0 : SEGMENT / 2)}px, ${Math.min(a.y, b.y) - (sideways ? SEGMENT / 2 : 0)}px)` }}
             onPointerDown={grab(part)}
-            onDoubleClick={reset}
+            onDoubleClick={() => editLineName(id)}
           />
         )
       })}

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { LABEL_WIDTH, labelSize, narrowestLabel, wrapLabel } from '../../shared/layout'
 import { updateLine } from '../core/model'
+import { editLineName } from './lineName'
 import type { Point } from './anchors'
 import { whileDragging } from './canvasKeys'
 import { alongRoute, clearShare, fractionAlong } from './labelPlace'
@@ -14,12 +15,12 @@ import { alongRoute, clearShare, fractionAlong } from './labelPlace'
 // How far, in pixels on the screen, the pointer has to move before a press on a name drags it, so a click does not.
 const SLIP = 3
 
-type Props = { diagramId: string; id: string; text: string; at: Point; route: Point[]; width?: number; placed: boolean; selected: boolean }
+type Props = { diagramId: string; id: string; text: string; at: Point; route: Point[]; width?: number; selected: boolean }
 type Change = { labelAt?: number; labelWidth?: number }
 
 // Drag the name to slide it along its line. When the line is picked, drag either side of the name to make it wider or narrower, and the
-// words wrap to fit. Double-click to let the name choose its own place and width again. What is shown while dragging is what is kept.
-export default function LineLabel({ diagramId, id, text, at, route, width, placed, selected }: Props) {
+// words wrap to fit. Double-click to type the name. What is shown while dragging is what is kept.
+export default function LineLabel({ diagramId, id, text, at, route, width, selected }: Props) {
   const { screenToFlowPosition, setEdges, setNodes } = useReactFlow()
   const [preview, setPreview] = useState<Change | null>(null)
   const shownAt = preview?.labelAt !== undefined ? alongRoute(route, preview.labelAt) : at
@@ -73,7 +74,7 @@ export default function LineLabel({ diagramId, id, text, at, route, width, place
       onPointerDown={move}
       onDoubleClick={(e) => {
         e.stopPropagation()
-        if (placed || width !== undefined) updateLine(diagramId, id, { labelAt: undefined, labelWidth: undefined })
+        editLineName(id)
       }}
     >
       {wrapLabel(text, shownWidth)}

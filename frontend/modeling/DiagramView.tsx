@@ -69,6 +69,7 @@ import { endTextPlaces, endTextSize, placeLabels } from './labelPlace'
 import { LINE_LABELS } from './lineEnds'
 import { isInView } from './view'
 import { nextBox } from './tabOrder'
+import { reuseEdges } from './reuseEdges'
 import type { Rect } from './anchors'
 import './modeling.css'
 import { isSettingsOpen } from '../core/settingsPage'
@@ -106,7 +107,6 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
   // On a wireframe, the boxes a container carries while it is dragged, how many boxes are dragged, and the guide lines to show.
   const carried = useRef<string[]>([])
   const dragCount = useRef(0)
-  const edgeKeys = useRef(new Map<string, string>())
   const planned = useRef<{ relationships: object; lines: object; elements: object; key: string } | null>(null) // What the lines were last worked out from.
   const lineUpWith = useRef<Rect[]>([]) // The boxes that stay put during a drag.
   const [guides, setGuides] = useState<Guides>({ x: [], y: [] })
@@ -312,17 +312,15 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
     }
     const labelPlaces = placeLabels(named, covered)
     // A line that is drawn the same as before keeps its edge object, so only the lines that changed are drawn again.
-    setEdges((previous) => {
-      const was = new Map(previous.map((e) => [e.id, e]))
-      return shown.map((r) => {
-        const data = { diagramId, line: r, fromAnchor: r.fromAnchor ?? r.drawnFrom ?? null, toAnchor: r.toAnchor ?? r.drawnTo ?? null, spread: spread[r.id], labelPlace: labelPlaces[r.id] }
-        const key = JSON.stringify([r.from, r.to, data])
-        const old = was.get(r.id)
-        if (old && edgeKeys.current.get(r.id) === key) return old
-        edgeKeys.current.set(r.id, key)
-        return { id: r.id, source: r.from, target: r.to, type: 'anchored', selected: old?.selected, data }
-      })
-    })
+    setEdges((previous) =>
+      reuseEdges(
+        previous,
+        shown.map((r) => ({
+          id: r.id, source: r.from, target: r.to, type: 'anchored',
+          data: { diagramId, line: r, fromAnchor: r.fromAnchor ?? r.drawnFrom ?? null, toAnchor: r.toAnchor ?? r.drawnTo ?? null, spread: spread[r.id], labelPlace: labelPlaces[r.id] },
+        })),
+      ),
+    )
   }, [nodes, relationships, lines, elements, setEdges])
 
   // The page grows when a node is dropped past its edge, not while it is being dragged.

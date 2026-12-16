@@ -233,6 +233,30 @@ const zoom = await page.locator('.react-flow__viewport').evaluate((v) => new DOM
 results.facts.guidesShown = await drag(await grip('s4'), 0, ((await placeOf('s3')).y + 4 - started.y) * zoom, () => page.locator('.guide-line').count())
 await undo()
 
+await say('Being pulled into line when zoomed out')
+for (let i = 0; i < 2; i += 1) await page.keyboard.press('Control+-')
+await pause(600)
+const small = await page.locator('.react-flow__viewport').evaluate((v) => new DOMMatrix(v.style.transform).a)
+// The pointer is moved down a pixel at a time, less than a grid step each, until the box jumps two steps, which only being pulled can do.
+const hold = await grip('s4')
+await page.mouse.move(hold.x, hold.y)
+await page.mouse.down()
+let pulled = await placeOf('s4')
+results.facts.pulledIntoLine = false
+for (let y = hold.y + 1; y < hold.y + 200 && !results.facts.pulledIntoLine; y += 1) {
+  await page.mouse.move(hold.x, y)
+  await pause(20)
+  const now = await placeOf('s4')
+  results.facts.pulledIntoLine = y > hold.y + 10 && now.y - pulled.y >= 20
+  pulled = now
+}
+await page.mouse.up()
+await pause(400)
+results.facts.pulledBoxStaysAsShown = same(pulled, await placeOf('s4'))
+await undo()
+await page.keyboard.press('Control+1')
+await pause(600)
+
 await say('Resizing a box')
 await clear()
 await page.mouse.click((await grip('s9')).x, (await grip('s9')).y)
@@ -393,5 +417,5 @@ fs.rmSync(folder, { recursive: true, force: true })
 console.log(JSON.stringify(results, null, 2))
 const worse = Object.entries(CEILING).flatMap(([state, limits]) => Object.entries(limits).filter(([what, most]) => results.counts[state][what] > most).map(([what, most]) => `${state}.${what} is ${results.counts[state][what]}, at most ${most}`))
 assert.deepEqual(worse, [], 'the drawing got worse')
-for (const fact of ['boxStaysAsShown', 'boxOnGrid', 'oneUndoForADrag', 'escapeCancelsADrag', 'sizeStaysAsShown', 'arrangeKeepsHandPlacedBend', 'arrangeKeepsHandPlacedName']) assert.equal(results.facts[fact], true, fact)
+for (const fact of ['boxStaysAsShown', 'boxOnGrid', 'oneUndoForADrag', 'escapeCancelsADrag', 'sizeStaysAsShown', 'arrangeKeepsHandPlacedBend', 'arrangeKeepsHandPlacedName', 'pulledIntoLine', 'pulledBoxStaysAsShown']) assert.equal(results.facts[fact], true, fact)
 console.log('baseline passed')

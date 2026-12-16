@@ -102,6 +102,7 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
   // On a wireframe, the boxes a container carries while it is dragged, how many boxes are dragged, and the guide lines to show.
   const carried = useRef<string[]>([])
   const dragCount = useRef(0)
+  const lineUpWith = useRef<Rect[]>([]) // The boxes that stay put during a drag.
   const [guides, setGuides] = useState<Guides>({ x: [], y: [] })
   const connectingRef = useRef(false)
   const connectFrom = useRef<{ x: number; y: number } | null>(null) // Where the line that is being drawn was started, on the screen.
@@ -629,21 +630,22 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
   const guided = (id: string, at: { x: number; y: number }) => {
     const mine = getInternalNode(id)?.measured
     if (!mine?.width || !mine.height) return at
-    const skip = new Set([id, ...carried.current])
-    const others = getNodes().flatMap((n) => {
-      const size = getInternalNode(n.id)?.measured
-      return skip.has(n.id) || !size?.width || !size.height ? [] : [{ x: n.position.x, y: n.position.y, width: size.width, height: size.height }]
-    })
-    const found = alignGuides({ ...at, width: mine.width, height: mine.height }, others, GUIDE_NEAR / getZoom())
+    const found = alignGuides({ ...at, width: mine.width, height: mine.height }, lineUpWith.current, GUIDE_NEAR / getZoom())
     setGuides(found.guides)
     return { x: found.x, y: found.y }
+  }
+
+  // Where a dragged box is shown and saved. One box on its own lines up with the others, unless Shift holds it to a direction.
+  const dragTo = (id: string, start: { x: number; y: number }, position: { x: number; y: number }) => {
+    const to = dragPlace(start, position)
+    return dragCount.current === 1 && !held.shift ? guided(id, to) : to
   }
 
   const saveMoves = (dragged: Node[], key?: string) => {
     // A box lands where the drag took it, by the same rules as while it was dragged.
     const moves = dragged.map((n) => {
       const start = dragStarts.current.get(n.id)
-      return { elementId: n.id, ...(start ? dragPlace(start, n.position) : n.position) }
+      return { elementId: n.id, ...(start ? dragTo(n.id, start, n.position) : n.position) }
     })
     commitMoves(moves, key)
   }
@@ -956,8 +958,7 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
             if (!start || !change.position) continue
             changes.remove(change)
             if (cancelled.current) continue
-            const to = dragPlace(start, change.position)
-            const at = diagram.type === 'wireframe' && dragCount.current === 1 && !held.shift ? guided(change.id, to) : to
+            const at = dragTo(change.id, start, change.position)
             changes.add({ ...change, position: at })
             for (const id of carried.current) {
               const from = dragStarts.current.get(id)!
@@ -975,6 +976,10 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
           dragCount.current = dragged.length
           carried.current = diagram.type === 'wireframe' ? carriedBy(dragged) : []
           for (const id of carried.current) dragStarts.current.set(id, { ...getNodes().find((n) => n.id === id)!.position })
+          lineUpWith.current = getNodes().flatMap((n) => {
+            const size = getInternalNode(n.id)?.measured
+            return dragStarts.current.has(n.id) || !size?.width || !size.height ? [] : [{ x: n.position.x, y: n.position.y, width: size.width, height: size.height }]
+          })
         }}
         onEdgesChange={onEdgesChange}
         onNodeDragStop={(_, __, dragged) => {

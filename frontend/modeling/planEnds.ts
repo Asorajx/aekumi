@@ -1,5 +1,5 @@
 import type { Anchor } from '../../shared/schema'
-import { centreOf, endpoints, pointOn, spreadEnds } from './anchors'
+import { centreOf, endpoints, pointOn, SIDES, spreadEnds } from './anchors'
 import type { Line, Point, Rect } from './anchors'
 import { crossesBox, routeBetween } from './keepEnds'
 
@@ -375,6 +375,54 @@ export function planEnds(lines: PlanLine[], boxes: Record<string, Rect>, frames:
       }
     }
     if (out.from || out.to) plan[l.id] = out
+  }
+
+
+  /* ----- Lines that still go through a box ----- */
+
+  // Another line's end on a side, so a line that is moved there does not lie on top of it.
+  const endsOn = (key: string, except: string) =>
+    lines.flatMap((o) => (o.id === except ? [] : (['from', 'to'] as const).map((end) => ({ o, end })))).flatMap(({ o, end }) => {
+      const rect = end === 'from' ? o.from : o.to
+      const box = end === 'from' ? o.fromId : o.toId
+      const a = plan[o.id]?.[end] ?? (end === 'from' ? o.fromAnchor : o.toAnchor) ?? endpoints(o.from, o.to, o.fromAnchor ?? null, o.toAnchor ?? null)[end]
+      return `${box}:${a.side}` === key ? [placeOf(rect, a)] : []
+    })
+
+  // A line that is left going through a box, after the ends were spread, tries every side of both boxes and keeps the way with the fewest boxes in
+  // its path, then the fewest bends. Ends that were fixed stay, and so does a line that was moved by hand.
+  for (const l of lines) {
+    if (!free(l) || l.plain) continue
+    const route = (a: Anchor | null, b: Anchor | null) => routeBetween(l.from, l.to, a, b, true, l.at, l.out)
+    const nowFrom = plan[l.id]?.from ?? l.fromAnchor ?? null
+    const nowTo = plan[l.id]?.to ?? l.toAnchor ?? null
+    const first = route(nowFrom, nowTo)
+    if (hits(first, l) === 0) continue
+    const score = (points: Point[]) => hits(points, l) * 1000 + (points.length - 2) * 10
+    let best = { score: score(first), from: nowFrom, to: nowTo }
+    const seen = new Map<string, number[]>()
+    const clear = (box: string, r: Rect, a: Anchor) => {
+      const key = `${box}:${a.side}`
+      if (!seen.has(key)) seen.set(key, endsOn(key, l.id))
+      return seen.get(key)!.every((c) => Math.abs(c - placeOf(r, a)) >= 6)
+    }
+    for (const offsets of [[0.5], [0.25, 0.75]]) {
+      for (const sa of l.fromAnchor ? [l.fromAnchor.side] : SIDES) {
+        for (const sb of l.toAnchor ? [l.toAnchor.side] : SIDES) {
+          for (const oa of l.fromAnchor ? [0] : offsets) {
+            for (const ob of l.toAnchor ? [0] : offsets) {
+              const a = l.fromAnchor ?? { side: sa, offset: oa }
+              const b = l.toAnchor ?? { side: sb, offset: ob }
+              if ((!l.fromAnchor && !clear(l.fromId, l.from, a)) || (!l.toAnchor && !clear(l.toId, l.to, b))) continue
+              const sc = score(route(a, b))
+              if (sc < best.score) best = { score: sc, from: a, to: b }
+            }
+          }
+        }
+      }
+      if (best.score < 1000) break
+    }
+    if (best.from !== nowFrom || best.to !== nowTo) plan[l.id] = { ...(l.fromAnchor ? {} : { from: best.from ?? undefined }), ...(l.toAnchor ? {} : { to: best.to ?? undefined }) }
   }
   return plan
 }

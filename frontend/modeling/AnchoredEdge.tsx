@@ -55,7 +55,7 @@ export function EndMarker({ id, shape, size, reach }: { id: string; shape: Exclu
 // node, so the line follows along the edges as the nodes are moved around. A selected line has a toolbar.
 export default function AnchoredEdge({ id, source, target, data, selected: picked }: EdgeProps) {
   // With several things picked, no line shows its toolbar or handles.
-  const several = useSeveralPicked()
+  const several = useSeveralPicked((data as EdgeData).diagramId)
   const selected = picked && !several
   const { elements } = useModel()
   const [dragged, setDragged] = useState<Drag | null>(null) // What the handle has changed while it is dragged.

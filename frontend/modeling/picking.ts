@@ -1,4 +1,4 @@
-import { useEdges, useNodes } from '@xyflow/react'
+import { usePicked } from '../core/selection'
 
 
 /* =========================
@@ -6,8 +6,7 @@ import { useEdges, useNodes } from '@xyflow/react'
    ========================= */
 
 // Whether more than one box or line is picked. Then none of them shows its arrows, anchors or toolbar.
-export function useSeveralPicked() {
-  const nodes = useNodes()
-  const edges = useEdges()
-  return nodes.filter((n) => n.selected).length + edges.filter((e) => e.selected).length > 1
+// It reads the list of what is picked, which changes only when the picking does, so a drag does not draw every line again.
+export function useSeveralPicked(diagramId: string) {
+  return usePicked(diagramId).length > 1
 }

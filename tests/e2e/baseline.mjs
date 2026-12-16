@@ -27,7 +27,9 @@ const CEILING = {
   topToBottom: { ...NONE, shareAnEnd: 0, runTogether: 1, crossings: 2 },
   handOpened: { ...NONE, shareAnEnd: 1, runTogether: 0, crossings: 18 },
   handArranged: { ...NONE, shareAnEnd: 0, runTogether: 1, crossings: 1 },
-  selectionArranged: { ...NONE, lineThroughBox: 3, shareAnEnd: 0, runTogether: 2, crossings: 16 },
+  selectionArranged: { ...NONE, shareAnEnd: 0, runTogether: 2, crossings: 19 },
+  // A name has no room between two boxes that were put almost touching, so two names are left on a box.
+  afterDrag: { ...NONE, labelOnBox: 2, shareAnEnd: 0, runTogether: 0, crossings: 20 },
 }
 
 
@@ -233,6 +235,8 @@ const away = before.lines.filter((l) => l.from !== 's4' && l.to !== 's4')
 results.facts.otherLinesChangedWhileDragging = away.filter((l) => shown.drawing.lines.find((x) => x.id === l.id)?.d !== l.d).length
 results.facts.otherNamesMovedWhileDragging = before.labels.filter((l) => away.some((a) => a.id === l.line))
   .filter((l) => { const now = shown.drawing.labels.find((x) => x.text === l.text); return Math.hypot(now.x - l.x, now.y - l.y) > 2 }).length
+results.counts.afterDrag = countProblems(await drawing())
+await shot('after-drag')
 await undo()
 results.facts.oneUndoForADrag = same(await placeOf('s4'), started)
 

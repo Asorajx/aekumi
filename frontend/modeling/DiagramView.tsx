@@ -102,6 +102,7 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
   // On a wireframe, the boxes a container carries while it is dragged, how many boxes are dragged, and the guide lines to show.
   const carried = useRef<string[]>([])
   const dragCount = useRef(0)
+  const edgeKeys = useRef(new Map<string, string>())
   const lineUpWith = useRef<Rect[]>([]) // The boxes that stay put during a drag.
   const [guides, setGuides] = useState<Guides>({ x: [], y: [] })
   const connectingRef = useRef(false)
@@ -115,7 +116,7 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
   const [savedView] = useState(() => recalledView(diagramId))
   const frame = useRef<HTMLDivElement>(null)
   // With several things picked, none of them shows its arrows, anchors or toolbar.
-  const several = useSeveralPicked()
+  const several = useSeveralPicked(diagramId)
   const space = usePanning() // While Space is down or the hand is on, dragging moves the view instead of picking or moving boxes.
   // What is picked here is kept where every diagram keeps it, for whatever shows or edits the selection.
   const picked = usePicked(diagramId)
@@ -297,16 +298,18 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
       }
     }
     const labelPlaces = placeLabels(named, covered)
-    setEdges((previous) =>
-      shown.map((r) => ({
-        id: r.id,
-        source: r.from,
-        target: r.to,
-        type: 'anchored',
-        selected: previous.find((e) => e.id === r.id)?.selected,
-        data: { diagramId, line: r, fromAnchor: r.fromAnchor ?? r.drawnFrom ?? null, toAnchor: r.toAnchor ?? r.drawnTo ?? null, spread: spread[r.id], labelPlace: labelPlaces[r.id] },
-      })),
-    )
+    // A line that is drawn the same as before keeps its edge object, so only the lines that changed are drawn again.
+    setEdges((previous) => {
+      const was = new Map(previous.map((e) => [e.id, e]))
+      return shown.map((r) => {
+        const data = { diagramId, line: r, fromAnchor: r.fromAnchor ?? r.drawnFrom ?? null, toAnchor: r.toAnchor ?? r.drawnTo ?? null, spread: spread[r.id], labelPlace: labelPlaces[r.id] }
+        const key = JSON.stringify([r.from, r.to, data])
+        const old = was.get(r.id)
+        if (old && edgeKeys.current.get(r.id) === key) return old
+        edgeKeys.current.set(r.id, key)
+        return { id: r.id, source: r.from, target: r.to, type: 'anchored', selected: old?.selected, data }
+      })
+    })
   }, [nodes, relationships, lines, elements, setEdges])
 
   // The page grows when a node is dropped past its edge, not while it is being dragged.

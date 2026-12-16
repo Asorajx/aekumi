@@ -24,9 +24,9 @@ const NONE = { boxOnBox: 0, labelOnBox: 0, labelOnLabel: 0, lineThroughBox: 0 }
 const CEILING = {
   opened: { ...NONE, shareAnEnd: 1, runTogether: 0, crossings: 18 },
   leftToRight: { ...NONE, shareAnEnd: 0, runTogether: 0, crossings: 2 },
-  topToBottom: { ...NONE, shareAnEnd: 0, runTogether: 1, crossings: 2 },
+  topToBottom: { ...NONE, shareAnEnd: 0, runTogether: 0, crossings: 3 },
   handOpened: { ...NONE, shareAnEnd: 1, runTogether: 0, crossings: 18 },
-  handArranged: { ...NONE, shareAnEnd: 0, runTogether: 1, crossings: 1 },
+  handArranged: { ...NONE, shareAnEnd: 0, runTogether: 0, crossings: 2 },
   selectionArranged: { ...NONE, shareAnEnd: 0, runTogether: 0, crossings: 21 },
   // A name has no room between two boxes that were put almost touching, so two names are left on a box.
   afterDrag: { ...NONE, labelOnBox: 2, shareAnEnd: 0, runTogether: 0, crossings: 20 },

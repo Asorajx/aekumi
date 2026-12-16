@@ -282,6 +282,20 @@ describe('planEnds: lines kept apart', () => {
     expect(straight.two?.at).toBeUndefined()
   })
 
+  it('moves an end along its side when two lines leave boxes at the same level towards each other', () => {
+    const level = { a: box(440, 420), b: box(850, 420), c: box(640, 574), d: box(580, 574) }
+    const one = line('one', 'a', 'c', level)
+    const two = line('two', 'b', 'd', level)
+    const plan = planEnds([one, two], level, frames)
+    const drawn = (l: PlanLine) => {
+      const e = endsOf(plan, l, level)
+      return routeBetween(l.from, l.to, e.fromAnchor ?? null, e.toAnchor ?? null, true, plan[l.id]?.at ?? l.at, plan[l.id]?.out ?? l.out)
+    }
+    expect(lengthTogether(drawn(one), drawn(two))).toBeLessThanOrEqual(12)
+    expect(crossesBox(drawn(one), level.d)).toBe(false)
+    expect(crossesBox(drawn(two), level.c)).toBe(false)
+  })
+
   it('leaves lines alone that leave one box together, and lines that are apart already', () => {
     const together = planEnds([line('one', 'a', 'b', boxes, placed), line('two', 'a', 'd', boxes, placed)], boxes, frames)
     expect(together.one?.at).toBeUndefined()

@@ -1,0 +1,397 @@
+// Measures how good the editing of an architecture diagram is now, on diagrams that are made here, and fails when a count gets worse.
+// Times are only reported, as they differ from one computer to the next. Run after a build. SHOW_WINDOWS=1 shows the window and slows the drags.
+import Database from 'better-sqlite3'
+import electronPath from 'electron'
+import { build } from 'esbuild'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { _electron } from 'playwright-core'
+import { countProblems, simplify } from './metrics.ts'
+
+const show = !!process.env.SHOW_WINDOWS
+if (!show) process.env.AEKUMI_HIDE_WINDOW = 'offscreen'
+
+
+/* =========================
+   Ceilings
+   ========================= */
+
+// The most of each problem there may be. Lower these when the app gets better.
+const NONE = { boxOnBox: 0, labelOnBox: 0, labelOnLabel: 0, lineThroughBox: 0 }
+const CEILING = {
+  opened: { ...NONE, shareAnEnd: 1, runTogether: 0, crossings: 18 },
+  leftToRight: { ...NONE, shareAnEnd: 0, runTogether: 0, crossings: 2 },
+  topToBottom: { ...NONE, shareAnEnd: 0, runTogether: 1, crossings: 2 },
+  handOpened: { ...NONE, shareAnEnd: 1, runTogether: 0, crossings: 18 },
+  handArranged: { ...NONE, shareAnEnd: 0, runTogether: 1, crossings: 1 },
+}
+
+
+/* =========================
+   The diagrams
+   ========================= */
+
+// A small diagram with boxes a little out of line, as a person leaves them, and two large ones in rows.
+const NAMES = ['Web screen', 'Admin screen', 'Gateway', 'Accounts', 'Orders', 'Catalogue', 'Payments', 'Mailer', 'Search', 'Reports', 'Account store', 'Order store', 'Catalogue store', 'Payment provider']
+const TYPES = ['screen', 'screen', 'component', 'component', 'component', 'component', 'component', 'component', 'component', 'component', 'datastore', 'datastore', 'datastore', 'external_system']
+const PLACES = [[0, 0], [620, 20], [300, 140], [0, 300], [260, 330], [560, 290], [840, 310], [840, 120], [560, 480], [260, 620], [0, 500], [300, 480], [800, 520], [1100, 290]]
+const LINKS = [
+  [0, 2, 'signs in'], [1, 2, 'manages the catalogue'], [2, 3, 'checks who it is'], [2, 4, 'places orders'], [2, 5, 'reads products'], [4, 6, 'takes payment'],
+  [4, 7, 'sends receipts'], [6, 13, 'charges the card'], [5, 8, 'keeps the index'], [9, 4, 'reads orders'], [9, 5, 'looks up products'], [3, 10, 'saves accounts'],
+  [4, 11, 'saves orders'], [5, 12, 'saves products'], [3, 7, 'sends a reset link'], [8, 12, 'reads'], [1, 9, 'opens reports'], [6, 11, 'marks as paid'],
+]
+
+function grid(prefix, count, columns) {
+  const boxes = Array.from({ length: count }, (_, i) => ({ id: `${prefix}${i}`, type: 'component', name: `Part ${i}`, x: (i % columns) * 240, y: Math.floor(i / columns) * 160 }))
+  const links = boxes.flatMap((_, i) => [(i + 1) % columns ? [i, i + 1] : null, i % 3 === 0 && i + columns + 1 < count ? [i, i + columns + 1] : null].filter(Boolean))
+  return { boxes, links: links.filter(([, b]) => b < count).map(([a, b]) => [`${prefix}${a}`, `${prefix}${b}`, 'sends data']) }
+}
+
+async function makeProject(file) {
+  const outfile = path.join('node_modules', '.cache', 'aekumi-baseline', 'project.mjs')
+  await build({ entryPoints: ['backend/project.ts'], bundle: true, platform: 'node', format: 'esm', outfile, external: ['better-sqlite3', 'electron'], logLevel: 'error' })
+  const { createProject } = await import(pathToFileURL(path.resolve(outfile)).href)
+  createProject(file).close()
+  const db = new Database(file)
+  const element = db.prepare('INSERT INTO element (id, type, name, properties) VALUES (?, ?, ?, ?)')
+  const relationship = db.prepare('INSERT INTO relationship (id, type, from_id, to_id, properties) VALUES (?, ?, ?, ?, ?)')
+  const diagram = db.prepare('INSERT INTO diagram (id, type, name) VALUES (?, ?, ?)')
+  const node = db.prepare('INSERT INTO diagram_node (diagram_id, element_id, x, y, width, height) VALUES (?, ?, ?, ?, ?, ?)')
+  const look = db.prepare('INSERT INTO diagram_relationship (diagram_id, relationship_id, properties) VALUES (?, ?, ?)')
+  const small = { boxes: NAMES.map((name, i) => ({ id: `s${i}`, type: TYPES[i], name, x: PLACES[i][0], y: PLACES[i][1] })), links: LINKS.map(([a, b, label]) => [`s${a}`, `s${b}`, label]) }
+  const medium = grid('m', 100, 10)
+  const large = grid('l', 300, 20)
+  db.transaction(() => {
+    db.prepare('DELETE FROM diagram').run()
+    for (const set of [small, medium, large]) {
+      for (const b of set.boxes) element.run(b.id, b.type, b.name, JSON.stringify({ technology: 'Service' }))
+      for (const [from, to, label] of set.links) relationship.run(`${from}-${to}`, 'uses', from, to, JSON.stringify(label ? { label } : {}))
+    }
+    for (const [id, name, set] of [['small', 'Small', small], ['hand', 'Hand placed', small], ['medium', 'Medium', medium], ['large', 'Large', large]]) {
+      diagram.run(id, 'architecture', name)
+      for (const b of set.boxes) node.run(id, b.id, b.x, b.y, 160, 80)
+    }
+    // Things a person set by hand, to see what Arrange keeps.
+    look.run('hand', 's0-s2', JSON.stringify({ fromAnchor: { side: 'bottom', offset: 0.25 } }))
+    look.run('hand', 's2-s3', JSON.stringify({ elbowAt: 0.2 }))
+    look.run('hand', 's2-s4', JSON.stringify({ labelAt: 0.8, labelWidth: 60 }))
+  })()
+  db.close()
+}
+
+
+/* =========================
+   The app
+   ========================= */
+
+const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'aekumi-baseline-'))
+const file = path.join(folder, 'baseline.aekumi')
+await makeProject(file)
+const app = await _electron.launch({ executablePath: String(electronPath), args: ['.', file, `--user-data-dir=${path.join(folder, 'settings')}`] })
+const page = await app.firstWindow()
+await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1400, 900))
+
+const pause = (ms) => page.waitForTimeout(ms)
+const say = async (text) => {
+  if (!show) return
+  await page.evaluate((t) => {
+    let dot = document.getElementById('demo-dot')
+    if (!dot) {
+      dot = Object.assign(document.createElement('div'), { id: 'demo-dot' })
+      dot.style.cssText = 'position:fixed;z-index:99999;width:18px;height:18px;margin:-9px;border-radius:50%;background:#d00a;border:2px solid #fff;pointer-events:none;left:-50px'
+      const note = Object.assign(document.createElement('div'), { id: 'demo-note' })
+      note.style.cssText = 'position:fixed;z-index:99999;left:50%;bottom:40px;transform:translateX(-50%);padding:8px 16px;background:#222;color:#fff;font-size:15px;border-radius:6px;pointer-events:none'
+      document.body.append(dot, note)
+      window.addEventListener('pointermove', (e) => { dot.style.left = `${e.clientX}px`; dot.style.top = `${e.clientY}px` }, true)
+    }
+    document.getElementById('demo-note').textContent = t
+  }, text)
+  await pause(1200)
+}
+const open = async (name, lines) => {
+  const begun = Date.now()
+  await page.locator('.sidebar').getByRole('button', { name, exact: true }).first().click()
+  await page.waitForFunction((n) => document.querySelectorAll('.react-flow__edge-path').length === n, lines, { timeout: 60000 })
+  const ms = Date.now() - begun
+  await pause(600)
+  await page.keyboard.press('Control+1')
+  await pause(600)
+  return ms
+}
+
+// What is drawn, in diagram units, so the zoom does not matter.
+const drawing = async (hand = []) => {
+  const found = await page.evaluate(() => {
+    const view = document.querySelector('.react-flow__viewport')
+    const { a: zoom } = new DOMMatrix(view.style.transform)
+    const origin = view.getBoundingClientRect()
+    const rect = (e) => {
+      const r = e.getBoundingClientRect()
+      return { x: (r.left - origin.left) / zoom, y: (r.top - origin.top) / zoom, width: r.width / zoom, height: r.height / zoom }
+    }
+    return {
+      boxes: [...document.querySelectorAll('.react-flow__node')].map((n) => ({ id: n.dataset.id, ...rect(n) })),
+      lines: [...document.querySelectorAll('.react-flow__edge')].map((e) => {
+        const line = e.querySelector('.react-flow__edge-path')
+        const length = line.getTotalLength()
+        const points = Array.from({ length: Math.ceil(length / 2) + 1 }, (_, i) => line.getPointAtLength(Math.min(length, i * 2))).map((p) => ({ x: p.x, y: p.y }))
+        const [, from, to] = e.getAttribute('aria-label').match(/Edge from (\S+) to (\S+)/)
+        return { id: e.dataset.id, from, to, d: line.getAttribute('d'), points }
+      }),
+      labels: [...document.querySelectorAll('.line-label:not(.line-end-text)')].map((e) => ({ text: e.textContent.replace(/\n/g, ' '), ...rect(e) })),
+    }
+  })
+  const lineOfText = (text) => `s${LINKS.find((l) => l[2] === text)?.[0]}-s${LINKS.find((l) => l[2] === text)?.[1]}`
+  return {
+    boxes: found.boxes,
+    lines: found.lines.map((l) => ({ ...l, hand: hand.includes(l.id), points: simplify(l.points) })),
+    labels: found.labels.map((l) => ({ ...l, line: lineOfText(l.text), hand: hand.includes(lineOfText(l.text)) })),
+  }
+}
+
+const drag = async (from, dx, dy, finish) => {
+  await page.mouse.move(from.x, from.y, { steps: show ? 20 : 1 })
+  if (show) await pause(400)
+  await page.mouse.down()
+  await page.mouse.move(from.x + dx, from.y + dy, { steps: show ? 60 : 12 })
+  await pause(200)
+  const during = finish ? await finish() : null
+  await page.mouse.up()
+  await pause(400)
+  return during
+}
+const box = (id) => page.locator(`.react-flow__node[data-id="${id}"]`)
+const grip = async (id) => { const b = await box(id).boundingBox(); return { x: b.x + b.width / 2, y: b.y + 10 } }
+const boundsOf = async (locator) => Object.fromEntries(Object.entries(await locator.boundingBox()).map(([k, v]) => [k, Math.round(v)]))
+const placeOf = (id) => box(id).evaluate((n) => { const m = new DOMMatrix(n.style.transform); return { x: m.e, y: m.f } })
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+const undo = async () => { await page.getByRole('button', { name: 'Undo', exact: true }).click(); await pause(500) }
+const clear = async () => { await page.keyboard.press('Escape'); await pause(200) }
+const arrange = async (direction) => {
+  await clear()
+  await page.getByRole('button', { name: 'Arrange direction', exact: true }).click()
+  await page.getByRole('menuitemcheckbox', { name: direction }).or(page.getByRole('menuitem', { name: direction })).or(page.getByRole('menuitemradio', { name: direction })).first().click()
+  await pause(900)
+  await page.keyboard.press('Control+1')
+  await pause(600)
+}
+
+const results = { counts: {}, facts: {}, times: {} }
+
+
+/* =========================
+   What is wrong with the drawing
+   ========================= */
+
+await open('Small', LINKS.length)
+const shot = async (name) => process.env.SHOTS && page.locator('.react-flow').screenshot({ path: path.join(process.env.SHOTS, `${name}.png`) })
+await say('Counting problems as opened')
+const asOpened = await drawing()
+assert.equal(asOpened.labels.length, LINKS.length, 'every line name should be found')
+results.counts.opened = countProblems(asOpened)
+await shot('opened')
+await say('Arrange, left to right')
+await arrange('Left to right')
+results.counts.leftToRight = countProblems(await drawing())
+await shot('left-to-right')
+await say('Arrange, top to bottom')
+await arrange('Top to bottom')
+results.counts.topToBottom = countProblems(await drawing())
+await shot('top-to-bottom')
+await undo()
+await undo()
+
+
+/* =========================
+   Dragging and resizing
+   ========================= */
+
+await say('Dragging a box')
+const before = await drawing()
+const started = await placeOf('s4')
+const shown = await drag(await grip('s4'), 90, -55, async () => ({ place: await placeOf('s4'), drawing: await drawing() }))
+const kept = await placeOf('s4')
+results.facts.boxStaysAsShown = same(shown.place, kept)
+results.facts.boxOnGrid = kept.x % 10 === 0 && kept.y % 10 === 0
+const away = before.lines.filter((l) => l.from !== 's4' && l.to !== 's4')
+results.facts.otherLinesChangedWhileDragging = away.filter((l) => shown.drawing.lines.find((x) => x.id === l.id)?.d !== l.d).length
+results.facts.otherNamesMovedWhileDragging = before.labels.filter((l) => away.some((a) => a.id === l.line))
+  .filter((l) => { const now = shown.drawing.labels.find((x) => x.text === l.text); return Math.hypot(now.x - l.x, now.y - l.y) > 2 }).length
+await undo()
+results.facts.oneUndoForADrag = same(await placeOf('s4'), started)
+
+await say('Escape while dragging')
+await drag(await grip('s4'), 120, 40, () => page.keyboard.press('Escape'))
+results.facts.escapeCancelsADrag = same(await placeOf('s4'), started)
+
+await say('Lining up with another box')
+// To within a few units of level with the box at s3.
+const zoom = await page.locator('.react-flow__viewport').evaluate((v) => new DOMMatrix(v.style.transform).a)
+results.facts.guidesShown = await drag(await grip('s4'), 0, ((await placeOf('s3')).y + 4 - started.y) * zoom, () => page.locator('.guide-line').count())
+await undo()
+
+await say('Resizing a box')
+await clear()
+await page.mouse.click((await grip('s9')).x, (await grip('s9')).y)
+const corner = page.locator('.react-flow__node[data-id="s9"] .react-flow__resize-control.handle.bottom.right')
+results.facts.resizeHandlePixels = (await boundsOf(corner)).width
+const cornerAt = await boundsOf(corner)
+const sized = await drag({ x: cornerAt.x + cornerAt.width / 2, y: cornerAt.y + cornerAt.height / 2 }, 70, 40, () => boundsOf(box('s9')))
+results.facts.sizeStaysAsShown = same(sized, await boundsOf(box('s9')))
+await undo()
+
+
+/* =========================
+   Lines
+   ========================= */
+
+await say('Picking a line')
+await clear()
+const onLine = await page.locator('.react-flow__edge[data-id="s9-s4"] .react-flow__edge-path').evaluate((line) => {
+  const p = line.getPointAtLength(line.getTotalLength() * 0.2).matrixTransform(line.getScreenCTM())
+  return { x: p.x, y: p.y }
+})
+await page.mouse.click(onLine.x, onLine.y)
+await pause(400)
+results.facts.lineEndHandlePixels = (await page.locator('.line-end-handle').count()) ? (await boundsOf(page.locator('.line-end-handle').first())).width : 0
+results.facts.bendHandles = await page.locator('.elbow-segment').count()
+await say('Right-click on a line')
+await page.mouse.click(onLine.x, onLine.y, { button: 'right' })
+await pause(400)
+results.facts.lineHasAMenu = (await page.locator('[role="menu"]').count()) > 0
+await clear()
+await say('Double-click on a line, to type its name')
+await page.mouse.dblclick(onLine.x, onLine.y)
+await pause(400)
+results.facts.lineNameTypedInPlace = await page.evaluate(() => !!document.activeElement?.closest('.react-flow input, .react-flow textarea, .react-flow [contenteditable]'))
+await clear()
+await page.mouse.move(20, 20)
+
+await say('Hovering a box to draw a line')
+await box('s7').hover()
+await pause(300)
+const dots = page.locator('.react-flow__node[data-id="s7"] .react-flow__handle')
+results.facts.connectionDotPixels = (await boundsOf(dots.first())).width
+results.facts.connectionDotsPerBox = await dots.count()
+
+
+/* =========================
+   The canvas
+   ========================= */
+
+const viewNow = () => page.locator('.react-flow__viewport').getAttribute('style')
+await say('Zooming with the wheel')
+const at = await grip('s5')
+await page.mouse.move(at.x, at.y)
+await page.mouse.wheel(0, -240)
+await pause(500)
+const zoomed = await grip('s5')
+results.facts.zoomKeepsThePointerPlacePixels = Math.round(Math.hypot(zoomed.x - at.x, zoomed.y - at.y))
+await page.keyboard.press('Control+1')
+await pause(500)
+
+await say('Dragging a box to the edge of the canvas')
+const canvas = await page.locator('.react-flow').boundingBox()
+const from = await grip('s13')
+const still = await viewNow()
+results.facts.canvasScrollsAtTheEdge = await drag(from, canvas.x + canvas.width - 5 - from.x, 0, async () => { await pause(600); return (await viewNow()) !== still })
+await undo()
+await page.keyboard.press('Control+1')
+await pause(500)
+
+
+/* =========================
+   Picking and keys
+   ========================= */
+
+const picked = () => page.locator('.react-flow__node.selected').count()
+await say('Drawing a box round several boxes')
+await clear()
+const first = await box('s0').boundingBox()
+const last = await box('s4').boundingBox()
+await drag({ x: first.x - 15, y: first.y - 15 }, last.x + last.width + 10 - first.x + 15, last.y + last.height + 10 - first.y + 15)
+results.facts.boxesPickedByDrawingRoundThem = await picked()
+await say('Arrow key nudges what is picked')
+const whereWas = await placeOf('s0')
+await page.keyboard.press('ArrowRight')
+await pause(300)
+results.facts.arrowKeyMoves = (await placeOf('s0')).x - whereWas.x
+await undo()
+await say('Ctrl+G, to group')
+const boxesBefore = await page.locator('.react-flow__node').count()
+await page.keyboard.press('Control+g')
+await pause(300)
+results.facts.ctrlGGroups = (await page.locator('.react-flow__node').count()) !== boxesBefore
+await say('Right-click on a box')
+await clear()
+const menuAt = await grip('s2')
+await page.mouse.click(menuAt.x, menuAt.y, { button: 'right' })
+await pause(300)
+results.facts.boxMenu = await page.locator('[role="menu"] [role^="menuitem"]').allInnerTexts()
+await clear()
+
+
+/* =========================
+   What Arrange keeps
+   ========================= */
+
+await clear()
+await say('Arrange on a diagram with things set by hand')
+await open('Hand placed', LINKS.length)
+const hand = ['s0-s2', 's2-s3', 's2-s4']
+results.counts.handOpened = countProblems(await drawing(hand))
+await arrange('Left to right')
+results.counts.handArranged = countProblems(await drawing(hand))
+
+
+/* =========================
+   Large diagrams
+   ========================= */
+
+for (const [name, key, lines] of [['Small', 'boxes14', LINKS.length], ['Medium', 'boxes100', grid('m', 100, 10).links.length], ['Large', 'boxes300', grid('l', 300, 20).links.length]]) {
+  await say(`Timing ${name.toLowerCase()} diagram`)
+  const openMs = await open(name, lines)
+  assert.equal(await page.locator('.line-label').count(), lines, 'every line should have its name')
+  await page.evaluate(() => {
+    window.frames_ = []
+    let last = performance.now()
+    const tick = (now) => { window.frames_.push(now - last); last = now; window.ticking = requestAnimationFrame(tick) }
+    window.ticking = requestAnimationFrame(tick)
+  })
+  const id = { boxes14: 's4', boxes100: 'm55', boxes300: 'l150' }[key]
+  const start = await grip(id)
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.down()
+  const begun = Date.now()
+  for (let i = 1; i <= 30; i += 1) await page.mouse.move(start.x + i * 3, start.y + i)
+  const moveMs = Math.round((Date.now() - begun) / 30)
+  await pause(100)
+  await page.mouse.up()
+  const frames = await page.evaluate(() => { cancelAnimationFrame(window.ticking); return window.frames_.sort((a, b) => a - b) })
+  results.times[key] = { openMs, perMoveMs: moveMs, worstFrameMs: Math.round(frames.at(-1) ?? 0) }
+  await undo()
+}
+
+await app.close()
+
+
+/* =========================
+   What Arrange kept of the hand-set lines
+   ========================= */
+
+const db = new Database(file, { readonly: true })
+const looks = Object.fromEntries(db.prepare("SELECT relationship_id, properties FROM diagram_relationship WHERE diagram_id = 'hand'").all().map((r) => [r.relationship_id, JSON.parse(r.properties)]))
+db.close()
+results.facts.arrangeKeepsHandPlacedEnd = !!looks['s0-s2']?.fromAnchor
+results.facts.arrangeKeepsHandPlacedBend = looks['s2-s3']?.elbowAt === 0.2
+results.facts.arrangeKeepsHandPlacedName = looks['s2-s4']?.labelAt === 0.8
+fs.rmSync(folder, { recursive: true, force: true })
+
+console.log(JSON.stringify(results, null, 2))
+const worse = Object.entries(CEILING).flatMap(([state, limits]) => Object.entries(limits).filter(([what, most]) => results.counts[state][what] > most).map(([what, most]) => `${state}.${what} is ${results.counts[state][what]}, at most ${most}`))
+assert.deepEqual(worse, [], 'the drawing got worse')
+for (const fact of ['boxStaysAsShown', 'boxOnGrid', 'oneUndoForADrag', 'escapeCancelsADrag', 'sizeStaysAsShown', 'arrangeKeepsHandPlacedBend', 'arrangeKeepsHandPlacedName']) assert.equal(results.facts[fact], true, fact)
+console.log('baseline passed')

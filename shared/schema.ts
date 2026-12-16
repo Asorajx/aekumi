@@ -130,7 +130,8 @@ export const LineLook = z.object({
 export const DiagramLine = LineLook.extend({ diagramId: z.string(), relationshipId: z.string() })
 
 // A box with no size fits its content. Once it is resized by hand it keeps the size it was given.
-export const DiagramNode = z.object({ elementId: z.string(), x: z.number(), y: z.number(), width: z.number().optional(), height: z.number().optional() })
+// The boxes of one diagram that have the same groupId are picked and moved together.
+export const DiagramNode = z.object({ elementId: z.string(), x: z.number(), y: z.number(), width: z.number().optional(), height: z.number().optional(), groupId: z.string().optional() })
 // A message on a sequence diagram: a call from one lifeline to another, or a return. A call to a class is a call to one of its
 // operations, which is the operationId. The messages are in the order they happen.
 export const Message = z.object({

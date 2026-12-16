@@ -410,10 +410,41 @@ await pause(300)
 results.facts.arrowKeyMoves = (await placeOf('s0')).x - whereWas.x
 await undo()
 await say('Ctrl+G, to group')
-const boxesBefore = await page.locator('.react-flow__node').count()
+const pickAgain = async () => {
+  await clear()
+  await drag({ x: first.x - 15, y: first.y - 15 }, last.x + last.width + 10 - first.x + 15, last.y + last.height + 10 - first.y + 15)
+  await pause(300)
+}
+await pickAgain()
+const inGroup = await picked()
 await page.keyboard.press('Control+g')
+await pause(400)
+results.facts.ctrlGGroups = (await page.getByRole('button', { name: 'Ungroup', exact: true }).count()) === 1
+await clear()
+await box('s0').click()
 await pause(300)
-results.facts.ctrlGGroups = (await page.locator('.react-flow__node').count()) !== boxesBefore
+results.facts.groupPicksTogether = inGroup > 1 && (await picked()) === inGroup
+await say('Dragging a group')
+const g0 = await placeOf('s0')
+const g1 = await placeOf('s2')
+await drag(await grip('s0'), 60, 40)
+const m0 = await placeOf('s0')
+const m1 = await placeOf('s2')
+results.facts.groupMovesTogether = m0.x !== g0.x && m0.x - g0.x === m1.x - g1.x && m0.y - g0.y === m1.y - g1.y
+await undo()
+await say('Ungroup and Group with the buttons')
+await page.getByRole('button', { name: 'Ungroup', exact: true }).click()
+await pause(300)
+await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } }) // The button has the focus, so Escape would not reach the canvas.
+await pause(200)
+await box('s0').click()
+await pause(300)
+results.facts.ungroupFrees = (await picked()) === 1
+await pickAgain()
+await page.getByRole('button', { name: 'Group', exact: true }).click()
+await pause(300)
+results.facts.groupButtonWorks = (await page.getByRole('button', { name: 'Ungroup', exact: true }).count()) === 1
+await clear()
 await say('Right-click on a box')
 await clear()
 const menuAt = await grip('s2')
@@ -479,8 +510,12 @@ await app.close()
    ========================= */
 
 const db = new Database(file, { readonly: true })
+const db2 = new Database(file, { readonly: true })
 const looks = Object.fromEntries(db.prepare("SELECT relationship_id, properties FROM diagram_relationship WHERE diagram_id = 'hand'").all().map((r) => [r.relationship_id, JSON.parse(r.properties)]))
 db.close()
+const grouped = db2.prepare('SELECT COUNT(DISTINCT group_id) AS groups, COUNT(*) AS boxes FROM diagram_node WHERE group_id IS NOT NULL').get()
+db2.close()
+results.facts.groupIsStored = grouped.groups === 1 && grouped.boxes >= 2
 results.facts.arrangeKeepsHandPlacedEnd = !!looks['s0-s2']?.fromAnchor
 results.facts.arrangeKeepsHandPlacedBend = looks['s2-s3']?.elbowAt === 0.2
 results.facts.arrangeKeepsHandPlacedName = looks['s2-s4']?.labelAt === 0.8
@@ -489,5 +524,5 @@ fs.rmSync(folder, { recursive: true, force: true })
 console.log(JSON.stringify(results, null, 2))
 const worse = Object.entries(CEILING).flatMap(([state, limits]) => Object.entries(limits).filter(([what, most]) => results.counts[state][what] > most).map(([what, most]) => `${state}.${what} is ${results.counts[state][what]}, at most ${most}`))
 assert.deepEqual(worse, [], 'the drawing got worse')
-for (const fact of ['boxStaysAsShown', 'boxOnGrid', 'oneUndoForADrag', 'escapeCancelsADrag', 'sizeStaysAsShown', 'arrangeKeepsHandPlacedBend', 'arrangeKeepsHandPlacedName', 'arrangeKeepsHandPlacedEnd', 'pulledIntoLine', 'pulledBoxStaysAsShown', 'bendMakesLine', 'bendStaysAsShown', 'bendOnGrid', 'bendOneUndo', 'bendEscapeCancels', 'bendsGoWithBoxes', 'bendDoubleClickRemoves', 'bendDoubleClickNoNameBox', 'equalGapsShown', 'equalGapKeepsPlace', 'lineHasAMenu', 'lineNameTypedInPlace', 'backspaceKeepsLine', 'escapeLeavesName']) assert.equal(results.facts[fact], true, fact)
+for (const fact of ['boxStaysAsShown', 'boxOnGrid', 'oneUndoForADrag', 'escapeCancelsADrag', 'sizeStaysAsShown', 'arrangeKeepsHandPlacedBend', 'arrangeKeepsHandPlacedName', 'arrangeKeepsHandPlacedEnd', 'pulledIntoLine', 'pulledBoxStaysAsShown', 'bendMakesLine', 'bendStaysAsShown', 'bendOnGrid', 'bendOneUndo', 'bendEscapeCancels', 'bendsGoWithBoxes', 'bendDoubleClickRemoves', 'bendDoubleClickNoNameBox', 'equalGapsShown', 'equalGapKeepsPlace', 'groupPicksTogether', 'groupMovesTogether', 'ungroupFrees', 'groupButtonWorks', 'groupIsStored', 'ctrlGGroups', 'lineHasAMenu', 'lineNameTypedInPlace', 'backspaceKeepsLine', 'escapeLeavesName']) assert.equal(results.facts[fact], true, fact)
 console.log('baseline passed')

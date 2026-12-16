@@ -4364,7 +4364,7 @@ section('appearance', [], async () => {
 
 section('migration', [], async () => {
   // Version 8 is the first supported version. A project made before it, or by a newer version, is refused with a message and left as it was,
-  // and one at version 8 opens.
+  // and one at version 8 is upgraded, with a copy of it kept.
   const made = (version) => {
     const file = path.join(os.tmpdir(), `aekumi-version-${version}-${Date.now()}.aekumi`)
     const db = new Database(file)
@@ -4397,10 +4397,31 @@ section('migration', [], async () => {
   await page.locator('.sidebar').waitFor()
   await app.close()
   const db = new Database(current, { readonly: true })
-  assert.equal(db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get().value, '8')
+  assert.equal(db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get().value, '9')
   db.close()
+  assert.equal(fs.existsSync(`${current}.v9.bak`), false)
   assert.equal(fs.existsSync(`${current}.v8.bak`), false)
+
+  // A project at version 8 has no group column. It is upgraded to 9, keeps what it had, and a copy of it is kept.
+  const old = new Database(current)
+  old.prepare("INSERT INTO diagram (id, type, name) VALUES ('dx', 'class', 'Old')").run()
+  old.prepare("INSERT INTO element (id, type, name, properties) VALUES ('ex', 'class', 'Kept', '{\"attributes\":[],\"operations\":[]}')").run()
+  old.prepare('INSERT INTO diagram_node (diagram_id, element_id, x, y) VALUES (?, ?, ?, ?)').run('dx', 'ex', 30, 40)
+  old.exec('ALTER TABLE diagram_node DROP COLUMN group_id')
+  old.prepare("UPDATE meta SET value = '8' WHERE key = 'schema_version'").run()
+  old.close()
+  app = await _electron.launch({ executablePath: String(electronPath), args: ['.', current, settingsFlag] })
+  page = await app.firstWindow()
+  await page.locator('.sidebar').waitFor()
+  await app.close()
+  const upgraded = new Database(current, { readonly: true })
+  assert.equal(upgraded.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get().value, '9')
+  assert.ok(upgraded.prepare('PRAGMA table_info(diagram_node)').all().some((c) => c.name === 'group_id'), 'the upgrade should add the group column')
+  assert.deepEqual(upgraded.prepare("SELECT x, y, group_id FROM diagram_node WHERE element_id = 'ex'").get(), { x: 30, y: 40, group_id: null })
+  upgraded.close()
+  assert.equal(fs.existsSync(`${current}.v8.bak`), true, 'an upgrade should keep a copy of the old project')
   fs.rmSync(current)
+  fs.rmSync(`${current}.v8.bak`, { force: true })
 })
 
 section('shell', ['quick'], async () => {

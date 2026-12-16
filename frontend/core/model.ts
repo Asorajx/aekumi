@@ -4,6 +4,7 @@ import { pendingClasses, suggestClasses } from '../../shared/derive'
 import { planSequence } from '../../shared/deriveSequence'
 import type { SuggestedClass } from '../../shared/derive'
 import { DIAGRAM_KINDS } from '../../shared/diagramKinds'
+import { groupMates } from '../../shared/groups'
 import { LOOK_KEYS } from '../../shared/lineLooks'
 import { isNote, isOwned, isUseCaseType, USE_CASE_TYPES } from '../../shared/schema'
 import { DEVICES, WIRE } from '../../shared/wireKinds'
@@ -648,6 +649,30 @@ const findElement = (id: string, kept: Element[]) => model.elements[id] ?? kept.
 // diagram cannot hold are skipped. Returns the new ids.
 // The places the elements had when they were copied can be given, because the diagram they were on may have changed since, or
 // may no longer have them when they were cut.
+// A box with no group, for a box that is put in another diagram, where the group does not go.
+const withoutGroup = ({ groupId: _, ...node }: DiagramNode): DiagramNode => node
+
+// Puts boxes in one group, with the whole of any group that one of them is in already. The boxes of a group are picked and moved together.
+export function groupNodes(diagramId: string, ids: string[]): string[] {
+  const nodes = model.diagrams[diagramId]?.nodes ?? []
+  const members = groupMates(nodes, ids).filter((id) => nodes.some((n) => n.elementId === id))
+  if (members.length < 2) return []
+  const groupId = uid()
+  const before = nodes.filter((n) => members.includes(n.elementId))
+  run(before.map((n) => nodeOp(diagramId, { ...n, groupId })), before.map((n) => nodeOp(diagramId, n)))
+  return members
+}
+
+// Takes every box of the groups that the boxes are in out of them.
+export function ungroupNodes(diagramId: string, ids: string[]): string[] {
+  const nodes = model.diagrams[diagramId]?.nodes ?? []
+  const members = groupMates(nodes, ids)
+  const before = nodes.filter((n) => n.groupId && members.includes(n.elementId))
+  if (before.length === 0) return []
+  run(before.map((n) => nodeOp(diagramId, withoutGroup(n))), before.map((n) => nodeOp(diagramId, n)))
+  return before.map((n) => n.elementId)
+}
+
 // A line's look with its bends moved along, for a line whose boxes were moved.
 const withBendsMoved = (look: DiagramLine, dx: number, dy: number): DiagramLine => (look.bends ? { ...look, bends: look.bends.map((b) => ({ x: b.x + dx, y: b.y + dy })) } : look)
 
@@ -695,13 +720,13 @@ export function pasteAsReference(fromDiagramId: string, ids: string[], diagramId
   const all = [...placed, ...noted]
   const dx = at ? at.x - Math.min(...all.map((id) => spot(id).x)) : shift
   const dy = at ? at.y - Math.min(...all.map((id) => spot(id).y)) : shift
-  const ops: Op[] = placed.map((id) => nodeOp(diagramId, { ...spot(id), x: spot(id).x + dx, y: spot(id).y + dy }))
+  const ops: Op[] = placed.map((id) => nodeOp(diagramId, { ...withoutGroup(spot(id)), x: spot(id).x + dx, y: spot(id).y + dy }))
   const fresh = new Map(noted.map((id) => [id, uid()]))
   const copies = noted.map((id) => {
     const original = findElement(id, kept)!
     return { ...structuredClone(original), id: fresh.get(id)!, parentId: original.parentId && fresh.has(original.parentId) ? fresh.get(original.parentId)! : null } as Element
   })
-  copies.forEach((copy, i) => ops.push({ t: 'element', element: copy }, nodeOp(diagramId, { ...spot(noted[i]), elementId: copy.id, x: spot(noted[i]).x + dx, y: spot(noted[i]).y + dy })))
+  copies.forEach((copy, i) => ops.push({ t: 'element', element: copy }, nodeOp(diagramId, { ...withoutGroup(spot(noted[i])), elementId: copy.id, x: spot(noted[i]).x + dx, y: spot(noted[i]).y + dy })))
   for (const r of Object.values(model.relationships)) {
     const look = model.lines[lineKey(fromDiagramId, r.id)]
     if (look && placed.includes(r.from) && placed.includes(r.to) && !model.lines[lineKey(diagramId, r.id)]) ops.push({ t: 'line', line: { ...withBendsMoved(look, dx, dy), diagramId } })

@@ -7,6 +7,7 @@ import '@xyflow/react/dist/style.css'
 import { align, distribute } from '../../shared/align'
 import { planArrange, releaseEnds } from '../../shared/arrange'
 import { matchSize } from '../../shared/sizing'
+import { groupMates, groupsOf } from '../../shared/groups'
 import { alignGuides, descendants } from '../../shared/wireframe'
 import { WIRE, WIRE_CATEGORIES, WIRE_KINDS } from '../../shared/wireKinds'
 import { WIRE_PATTERNS } from '../../shared/wirePatterns'
@@ -20,10 +21,10 @@ import type { Relationship } from '../../shared/schema'
 import ContextMenu, { below, grouped } from '../components/ContextMenu'
 import type { ContextItem } from '../components/ContextMenu'
 import {
-  acceptSuggestions, canReverse, resetRoute, reverseRelationship, updateLine, addClass, addElement, addNote, addPart, addPattern, arrangeParts, orderPart, addRelationship, arrangeNodes, dismissSuggestions, getModel, moveNodes, pasteAsReference, pasteElements, placeElement, redo, removeElementsFromDiagram, removeFromDiagram, resizeNode, setCompartment, setNoteStyle, setStereotype, sizeNodes, suggestionsFor, undo,
+  acceptSuggestions, canReverse, groupNodes, resetRoute, reverseRelationship, ungroupNodes, updateLine, addClass, addElement, addNote, addPart, addPattern, arrangeParts, orderPart, addRelationship, arrangeNodes, dismissSuggestions, getModel, moveNodes, pasteAsReference, pasteElements, placeElement, redo, removeElementsFromDiagram, removeFromDiagram, resizeNode, setCompartment, setNoteStyle, setStereotype, sizeNodes, suggestionsFor, undo,
   useHistoryState, useModel,
 } from '../core/model'
-import { AlignIcon, ArrangeIcon, ArrangeSelectionIcon, ChevronDownIcon, DistributeIcon, PlusIcon, RedoIcon, SizeIcon, UndoIcon } from '../components/icons'
+import { AlignIcon, ArrangeIcon, ArrangeSelectionIcon, ChevronDownIcon, DistributeIcon, GroupIcon, PlusIcon, RedoIcon, SizeIcon, UndoIcon, UngroupIcon } from '../components/icons'
 import { askAndDeleteElement } from '../core/confirmDelete'
 import { showToast } from '../core/toast'
 import { describeUsage } from '../core/usage'
@@ -78,6 +79,8 @@ const nodeTypes = { class: ClassNode, arch: ArchNode, actor: UseCaseNode, usecas
 // The kind of node that draws an element.
 // How near, in pixels on the screen, a dragged box has to be to line up with another.
 const GUIDE_NEAR = 6
+// How far the frame of a picked group is outside its boxes.
+const GROUP_PAD = 8
 
 const NODE_TYPE = { class: 'class', actor: 'actor', use_case: 'usecase', system_boundary: 'boundary', note: 'note', wire: 'wire' } as const
 const edgeTypes = { anchored: AnchoredEdge }
@@ -372,6 +375,19 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
     pastedSelect.current = new Set(pasteElements(diagramId, ids, diagramId, GRID))
     return true
   }
+  // Boxes are grouped on every diagram but a wireframe, which has its own way of holding parts inside parts. A group that is picked whole can be
+  // taken apart, and boxes that are not one whole group can be put in one.
+  const groupable = diagram.type !== 'wireframe'
+  const groupState = (ids: string[]) => {
+    const groups = groupsOf(diagram.nodes, ids)
+    const whole = groups.length === 1 && groupMates(diagram.nodes, ids).length === ids.length && ids.every((id) => diagram.nodes.find((n) => n.elementId === id)?.groupId === groups[0])
+    return { whole, canGroup: groupable && !whole && ids.length >= 2, canUngroup: groupable && groups.length > 0 }
+  }
+  const groupPicked = (ids: string[]) => {
+    const state = groupState(ids)
+    if (state.whole) ungroupNodes(diagramId, ids)
+    else if (state.canGroup) groupNodes(diagramId, ids)
+  }
   // Everything on the diagram is picked.
   const selectAll = () => {
     setNodes((prev) => prev.map((n) => (n.type === 'suggested' ? n : { ...n, selected: true })))
@@ -559,6 +575,17 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
         pasteReferenced()
         return
       }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'g' && (inCanvas || document.activeElement === document.body)) {
+        const ids = selectedIds()
+        const state = groupState(ids)
+        if (e.shiftKey ? state.canUngroup : state.canGroup) {
+          e.preventDefault()
+          e.stopImmediatePropagation()
+          if (e.shiftKey) ungroupNodes(diagramId, ids)
+          else groupNodes(diagramId, ids)
+        }
+        return
+      }
       const command = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey ? e.key.toLowerCase() : ''
       if (command === 'c' || command === 'v') {
         if (command === 'c' ? copySelected() : clipboard.ids.length > 0) {
@@ -741,6 +768,20 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
 
   // Align and Distribute work on the boxes that are picked, by their size as drawn, and are one undo step each.
   const pickedBoxes = nodes.filter((n) => n.selected && n.type !== 'suggested').length
+  const pickedIds = nodes.filter((n) => n.selected && n.type !== 'suggested').map((n) => n.id)
+  // A group that is picked whole is shown with a dashed frame round its boxes.
+  const groupFrames = groupable
+    ? groupsOf(diagram.nodes, pickedIds).flatMap((group) => {
+        const members = diagram.nodes.filter((n) => n.groupId === group).map((n) => n.elementId)
+        const boxes = nodes.filter((n) => members.includes(n.id))
+        if (boxes.length === 0 || !members.every((id) => pickedIds.includes(id))) return []
+        const left = Math.min(...boxes.map((n) => n.position.x)) - GROUP_PAD
+        const top = Math.min(...boxes.map((n) => n.position.y)) - GROUP_PAD
+        const right = Math.max(...boxes.map((n) => n.position.x + (n.measured?.width ?? 0))) + GROUP_PAD
+        const bottom = Math.max(...boxes.map((n) => n.position.y + (n.measured?.height ?? 0))) + GROUP_PAD
+        return [{ id: group, x: left, y: top, width: right - left, height: bottom - top }]
+      })
+    : []
   const arrange = (moves: (boxes: Box[]) => Move[]) => {
     const boxes = nodes.flatMap((n): Box[] => (n.selected && n.type !== 'suggested' && n.measured?.width && n.measured.height ? [{ id: n.id, x: n.position.x, y: n.position.y, width: n.measured.width, height: n.measured.height }] : []))
     commitMoves(moves(boxes).map((m) => ({ elementId: m.id, x: m.x, y: m.y })))
@@ -877,6 +918,7 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
       { label: 'Cut', shortcut: 'Ctrl+X', onSelect: () => { keep(aboutId(id), true); removeElementsFromDiagram(diagramId, clipboard.ids) } },
       { label: 'Copy', shortcut: 'Ctrl+C', onSelect: () => keep(aboutId(id), false) },
       { label: 'Duplicate', shortcut: 'Ctrl+D', onSelect: () => { pastedSelect.current = new Set(pasteElements(diagramId, aboutId(id), diagramId, GRID)) } },
+      ...(groupState(aboutId(id)).whole ? [{ label: 'Ungroup', shortcut: 'Ctrl+Shift+G', onSelect: () => groupPicked(aboutId(id)) }] : groupState(aboutId(id)).canGroup ? [{ label: 'Group', shortcut: 'Ctrl+G', onSelect: () => groupPicked(aboutId(id)) }] : []),
     ]
     // A note belongs to this diagram alone, so it has no usage, no tasks and no delete from the model. Taking it off deletes it.
     if (el?.type === 'note') {
@@ -973,6 +1015,11 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
         <button className="toolbar-button" aria-label={pickedBoxes === 0 ? 'Arrange Diagram' : 'Arrange Selection'} disabled={pickedBoxes === 1 || arrangeable.length < 2} onClick={() => arrangeDiagram()}>
           {pickedBoxes === 0 ? <ArrangeIcon /> : <ArrangeSelectionIcon />}
         </button>
+        {groupable && (
+          <button className="icon-button" aria-label={groupState(pickedIds).whole ? 'Ungroup' : 'Group'} data-shortcut={groupState(pickedIds).whole ? `${mod}Shift+G` : `${mod}G`} disabled={!groupState(pickedIds).whole && !groupState(pickedIds).canGroup} onClick={() => groupPicked(pickedIds)}>
+            {groupState(pickedIds).whole ? <UngroupIcon /> : <GroupIcon />}
+          </button>
+        )}
         {diagram.type !== 'usecase' && (
           <button className="icon-button" aria-label="Arrange direction" aria-haspopup="menu" disabled={pickedBoxes === 1 || arrangeable.length < 2} onClick={(e) => setArrangeMenu({ ...below(e.currentTarget), kind: 'direction' })}>
             <ChevronDownIcon />
@@ -1002,6 +1049,13 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
             for (const id of carried.current) {
               const from = dragStarts.current.get(id)!
               changes.add({ type: 'position', id, position: { x: from.x + at.x - start.x, y: from.y + at.y - start.y }, dragging: true })
+            }
+          }
+          // A box in a group is picked and let go with the rest of its group.
+          const chosen = changes.getByType('select')
+          for (const change of chosen) {
+            for (const id of groupMates(diagram.nodes, [change.id])) {
+              if (!chosen.some((c) => c.id === id)) changes.add({ type: 'select', id, selected: change.selected })
             }
           }
           onNodesChange(changes)
@@ -1112,6 +1166,7 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
         <ViewportPortal>
           {guides.x.map((x) => <div key={`x${x}`} className="guide-line vertical" style={{ transform: `translate(${x}px, -5000px)` }} />)}
           {guides.y.map((y) => <div key={`y${y}`} className="guide-line horizontal" style={{ transform: `translate(-5000px, ${y}px)` }} />)}
+          {groupFrames.map((f) => <div key={f.id} className="group-frame" style={{ transform: `translate(${f.x}px, ${f.y}px)`, width: f.width, height: f.height }} />)}
           {gaps.map((g, i) => <div key={`g${i}`} className={`gap-mark ${g.height === 0 ? 'level' : 'upright'}`} style={{ transform: `translate(${g.x}px, ${g.y}px)`, width: g.width || undefined, height: g.height || undefined }} />)}
         </ViewportPortal>
         <ZoomReporter />

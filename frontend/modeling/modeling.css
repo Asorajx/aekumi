@@ -1597,6 +1597,15 @@ html:not(.ctrl-held) .react-flow__node[data-self-refused] .anchor.connectingto:n
   height: 1px;
 }
 
+.group-frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 1px dashed var(--accent);
+  border-radius: 6px;
+  pointer-events: none;
+}
+
 .gap-mark {
   position: absolute;
   top: 0;

@@ -24,7 +24,7 @@ export const releaseLock = (file: string) => fs.rmSync(lockPath(file), { force: 
    Open and create
    ========================= */
 
-const SCHEMA_VERSION = 8
+const SCHEMA_VERSION = 9
 
 const TASK_SCHEMA = `
   CREATE TABLE task (
@@ -51,7 +51,10 @@ const LINE_SCHEMA = `
 // Version 8 is the first version that is supported. A project made before it is refused. Each entry upgrades a project to that
 // version, and a new project gets the latest schema directly.
 const FIRST_VERSION = 8
-const MIGRATIONS: Record<number, string | ((db: Database.Database) => void)> = {}
+const MIGRATIONS: Record<number, string | ((db: Database.Database) => void)> = {
+  // Boxes of a diagram that share a group are picked and moved together.
+  9: 'ALTER TABLE diagram_node ADD COLUMN group_id TEXT',
+}
 
 const SCHEMA = `
   CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -69,7 +72,7 @@ const SCHEMA = `
   CREATE TABLE diagram_node (
     diagram_id TEXT NOT NULL REFERENCES diagram(id) ON DELETE CASCADE,
     element_id TEXT NOT NULL REFERENCES element(id) ON DELETE CASCADE,
-    x REAL NOT NULL, y REAL NOT NULL, width REAL, height REAL,
+    x REAL NOT NULL, y REAL NOT NULL, width REAL, height REAL, group_id TEXT,
     PRIMARY KEY (diagram_id, element_id)
   );
 `
@@ -126,7 +129,7 @@ export function load(db: Database.Database, file: string, untitled = false): Sna
   const relationships = (db.prepare('SELECT * FROM relationship').all() as Record<string, string>[]).map((r) =>
     Relationship.parse({ id: r.id, type: r.type, from: r.from_id, to: r.to_id, ...JSON.parse(r.properties) }),
   )
-  const nodes = db.prepare('SELECT * FROM diagram_node ORDER BY rowid').all() as { diagram_id: string; element_id: string; x: number; y: number; width: number | null; height: number | null }[]
+  const nodes = db.prepare('SELECT * FROM diagram_node ORDER BY rowid').all() as { diagram_id: string; element_id: string; x: number; y: number; width: number | null; height: number | null; group_id: string | null }[]
   const diagrams = (db.prepare('SELECT * FROM diagram').all() as { id: string; type: DiagramType; name: string; source_id: string | null; dismissed: string; messages: string; bars: string; fragments: string }[]).map(
     (d): Diagram => ({
       id: d.id,
@@ -137,7 +140,7 @@ export function load(db: Database.Database, file: string, untitled = false): Sna
       ...(JSON.parse(d.messages).length ? { messages: Message.array().parse(JSON.parse(d.messages)) } : {}),
       ...(JSON.parse(d.bars).length ? { bars: Bar.array().parse(JSON.parse(d.bars)) } : {}),
       ...(JSON.parse(d.fragments).length ? { fragments: Fragment.array().parse(JSON.parse(d.fragments)) } : {}),
-      nodes: nodes.filter((n) => n.diagram_id === d.id).map((n) => ({ elementId: n.element_id, x: n.x, y: n.y, ...(n.width === null ? {} : { width: n.width }), ...(n.height === null ? {} : { height: n.height }) })),
+      nodes: nodes.filter((n) => n.diagram_id === d.id).map((n) => ({ elementId: n.element_id, x: n.x, y: n.y, ...(n.width === null ? {} : { width: n.width }), ...(n.height === null ? {} : { height: n.height }), ...(n.group_id === null ? {} : { groupId: n.group_id }) })),
     }),
   )
   const links = db.prepare('SELECT * FROM task_element ORDER BY rowid').all() as { task_id: string; element_id: string }[]
@@ -202,9 +205,9 @@ export function apply(db: Database.Database, op: Op) {
       break
     case 'node':
       db.prepare(
-        `INSERT INTO diagram_node (diagram_id, element_id, x, y, width, height) VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT(diagram_id, element_id) DO UPDATE SET x = excluded.x, y = excluded.y, width = excluded.width, height = excluded.height`,
-      ).run(op.diagramId, op.node.elementId, op.node.x, op.node.y, op.node.width ?? null, op.node.height ?? null)
+        `INSERT INTO diagram_node (diagram_id, element_id, x, y, width, height, group_id) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(diagram_id, element_id) DO UPDATE SET x = excluded.x, y = excluded.y, width = excluded.width, height = excluded.height, group_id = excluded.group_id`,
+      ).run(op.diagramId, op.node.elementId, op.node.x, op.node.y, op.node.width ?? null, op.node.height ?? null, op.node.groupId ?? null)
       break
     case 'nodeDelete':
       db.prepare('DELETE FROM diagram_node WHERE diagram_id = ? AND element_id = ?').run(op.diagramId, op.elementId)

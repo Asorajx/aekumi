@@ -128,6 +128,22 @@ export const SizeIcon = ({ size }: Props) => (
   </Icon>
 )
 
+// Group, which is two boxes inside a dashed frame, and Ungroup, the same two boxes with no frame.
+export const GroupIcon = ({ size }: Props) => (
+  <Icon size={size}>
+    <rect x="3" y="3" width="18" height="18" rx="2" strokeDasharray="3 2" />
+    <rect x="7" y="7" width="5" height="5" rx="1" />
+    <rect x="12" y="12" width="5" height="5" rx="1" />
+  </Icon>
+)
+
+export const UngroupIcon = ({ size }: Props) => (
+  <Icon size={size}>
+    <rect x="4" y="4" width="7" height="7" rx="1" />
+    <rect x="13" y="13" width="7" height="7" rx="1" />
+  </Icon>
+)
+
 // Arrange the whole diagram, and Arrange Selection, which is the same picture inside a dashed frame.
 export const ArrangeIcon = ({ size }: Props) => (
   <Icon size={size}>

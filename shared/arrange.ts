@@ -132,7 +132,8 @@ export const directionOf = (value: string | null): Direction => (value === 'TB' 
 
 // Where each box goes, or nothing at all when it cannot be worked out, so the diagram is left as it is. Fewer than two boxes have nothing to
 // arrange. Only the boxes given are looked at, and only the lines between them. A use case diagram always reads from the left.
-export function planArrange(diagram: DiagramType, boxes: ArrangeBox[], links: ArrangeLink[], direction: Direction = 'LR'): Placed[] | null {
+// The boxes in `others` were not picked. They stay where they are, and the group moves as one, by whole steps, to where it covers none of them.
+export function planArrange(diagram: DiagramType, boxes: ArrangeBox[], links: ArrangeLink[], direction: Direction = 'LR', others: ArrangeBox[] = []): Placed[] | null {
   if (boxes.length < 2) return []
   if (!boxes.every(finite)) return null
   const ids = new Set(boxes.map((b) => b.id))
@@ -167,7 +168,29 @@ export function planArrange(diagram: DiagramType, boxes: ArrangeBox[], links: Ar
   // The group keeps the top left corner it had.
   const ox = onGrid(Math.min(...boxes.map((b) => b.x)))
   const oy = onGrid(Math.min(...boxes.map((b) => b.y)))
-  return [...block.placed, ...under].map((p) => ({ ...p, x: p.x + ox, y: p.y + oy }))
+  const plan = [...block.placed, ...under].map((p) => ({ ...p, x: p.x + ox, y: p.y + oy }))
+  const { dx, dy } = clearOf(plan.map((p) => ({ x: p.x, y: p.y, width: p.width ?? known.get(p.id)!.width, height: p.height ?? known.get(p.id)!.height })), others)
+  return plan.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy }))
+}
+
+type Area = { x: number; y: number; width: number; height: number }
+const overlap = (a: Area, b: Area) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+
+// The smallest move of a group, in whole steps, that leaves none of its boxes over one of the others. A boundary is a frame that boxes sit
+// inside, so it is not in the way. Sides to move to are tried one or two at a time, nearest first.
+function clearOf(group: Area[], others: ArrangeBox[]): { dx: number; dy: number } {
+  const blocks = others.filter((o) => o.type !== 'system_boundary' && finite(o))
+  const hits = (dx: number, dy: number) => group.some((g) => blocks.some((o) => overlap({ ...g, x: g.x + dx, y: g.y + dy }, o)))
+  if (!hits(0, 0)) return { dx: 0, dy: 0 }
+  const left = Math.min(...group.map((g) => g.x))
+  const right = Math.max(...group.map((g) => g.x + g.width))
+  const top = Math.min(...group.map((g) => g.y))
+  const bottom = Math.max(...group.map((g) => g.y + g.height))
+  const across = [0, ...blocks.flatMap((o) => [up(o.x + o.width + BOX_GAP - left), -up(right + BOX_GAP - o.x)])]
+  const down = [0, ...blocks.flatMap((o) => [up(o.y + o.height + BOX_GAP - top), -up(bottom + BOX_GAP - o.y)])]
+  const tries = across.flatMap((dx) => down.map((dy) => ({ dx, dy }))).filter(({ dx, dy }) => !hits(dx, dy))
+  // shortcut: sides of the boxes in the way are the only places tried, so a crowded diagram may keep the group a little further off than needed.
+  return tries.sort((p, q) => Math.abs(p.dx) + Math.abs(p.dy) - Math.abs(q.dx) - Math.abs(q.dy))[0] ?? { dx: 0, dy: 0 }
 }
 
 

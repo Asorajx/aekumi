@@ -739,8 +739,9 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
   const arrangeDiagram = (chosen?: Direction) => {
     if (chosen) setDirection(chosen)
     const used = pickedBoxes >= 2 ? arrangeable.filter((n) => n.selected) : arrangeable
-    const boxes = used.map((n) => ({ id: n.id, type: elements[n.id].type, x: n.position.x, y: n.position.y, width: n.measured?.width ?? Number.NaN, height: n.measured?.height ?? Number.NaN }))
-    const plan = planArrange(diagram.type, boxes, Object.values(relationships), chosen ?? direction)
+    const sizeOf = (n: Node) => ({ id: n.id, type: elements[n.id].type, x: n.position.x, y: n.position.y, width: n.measured?.width ?? Number.NaN, height: n.measured?.height ?? Number.NaN })
+    const stay = pickedBoxes >= 2 ? arrangeable.filter((n) => !n.selected).map(sizeOf) : []
+    const plan = planArrange(diagram.type, used.map(sizeOf), Object.values(relationships), chosen ?? direction, stay)
     if (!plan) return showToast('Could not arrange the diagram. Nothing was changed.')
     const looks = Object.fromEntries(Object.values(lines).filter((l) => l.diagramId === diagramId).map((l) => [l.relationshipId, l]))
     arrangeNodes(diagramId, plan, releaseEnds(Object.values(relationships), looks, new Set(plan.map((p) => p.id))))

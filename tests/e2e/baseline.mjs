@@ -27,6 +27,7 @@ const CEILING = {
   topToBottom: { ...NONE, shareAnEnd: 0, runTogether: 1, crossings: 2 },
   handOpened: { ...NONE, shareAnEnd: 1, runTogether: 0, crossings: 18 },
   handArranged: { ...NONE, shareAnEnd: 0, runTogether: 1, crossings: 1 },
+  selectionArranged: { ...NONE, lineThroughBox: 3, shareAnEnd: 0, runTogether: 2, crossings: 16 },
 }
 
 
@@ -202,6 +203,18 @@ await arrange('Top to bottom')
 results.counts.topToBottom = countProblems(await drawing())
 await shot('top-to-bottom')
 await undo()
+await undo()
+await say('Arrange Selection, beside boxes that are not picked')
+await clear()
+for (const [i, id] of ['s2', 's4', 's5', 's7'].entries()) {
+  if (i) await page.keyboard.down('Shift')
+  await page.mouse.click((await grip(id)).x, (await grip(id)).y)
+  if (i) await page.keyboard.up('Shift')
+}
+await page.getByRole('button', { name: 'Arrange Selection', exact: true }).click()
+await pause(900)
+results.counts.selectionArranged = countProblems(await drawing())
+await shot('selection-arranged')
 await undo()
 
 

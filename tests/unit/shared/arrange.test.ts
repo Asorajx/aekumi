@@ -290,6 +290,44 @@ describe('planArrange, use case diagram', () => {
    Where lines leave the boxes that moved
    ========================= */
 
+describe('planArrange, with boxes that were not picked', () => {
+  const picked = [box('a', 'class', 300, 200), box('b', 'class', 900, 500)]
+  const links = [link('a', 'b', 'association')]
+  const covered = (plan: Placed[], others: ArrangeBox[]) => picked.some((b) => others.some((o) => touching(sizeOf(picked, plan, b.id), o)))
+
+  it('keeps clear of a box that was not picked, which stays where it is', () => {
+    const plain = planArrange('class', picked, links)!
+    const other = box('x', 'class', at(plain, 'a').x + 40, at(plain, 'a').y + 20)
+    const plan = planArrange('class', picked, links, 'LR', [other])!
+    expect(covered(plan, [other])).toBe(false)
+  })
+
+  it('moves the group as one, so the picked boxes keep their places among themselves, on the grid', () => {
+    const plain = planArrange('class', picked, links)!
+    const other = box('x', 'class', at(plain, 'a').x + 40, at(plain, 'a').y + 20)
+    const plan = planArrange('class', picked, links, 'LR', [other])!
+    const dx = at(plan, 'a').x - at(plain, 'a').x
+    const dy = at(plan, 'a').y - at(plain, 'a').y
+    expect(at(plan, 'b').x - at(plain, 'b').x).toBe(dx)
+    expect(at(plan, 'b').y - at(plain, 'b').y).toBe(dy)
+    expect(Math.abs(dx) % 10).toBe(0)
+    expect(Math.abs(dy) % 10).toBe(0)
+  })
+
+  it('does not move the group when nothing is in the way', () => {
+    const plain = planArrange('class', picked, links)!
+    const far = box('x', 'class', 5000, 5000)
+    expect(planArrange('class', picked, links, 'LR', [far])).toEqual(plain)
+  })
+
+  it('does not count a system boundary as in the way, because boxes sit inside one', () => {
+    const plain = planArrange('class', picked, links)!
+    const frame = box('f', 'system_boundary', 0, 0, 5000, 5000)
+    expect(planArrange('class', picked, links, 'LR', [frame])).toEqual(plain)
+  })
+})
+
+
 describe('releaseEnds', () => {
   const relationships = [
     { id: 'r1', from: 'a', to: 'b' },

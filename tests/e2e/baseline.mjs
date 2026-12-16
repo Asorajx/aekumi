@@ -451,6 +451,13 @@ for (const [name, key, lines] of [['Small', 'boxes14', LINKS.length], ['Medium',
     window.ticking = requestAnimationFrame(tick)
   })
   const id = { boxes14: 's4', boxes100: 'm55', boxes300: 'l150' }[key]
+  if (key === 'boxes100') {
+    // A box in a row of evenly spaced boxes, dragged a little to the side, is pulled back to the middle and the equal gaps are marked.
+    const home = await placeOf(id)
+    // A few pixels on the screen, which is near enough to be pulled back.
+    results.facts.equalGapsShown = (await drag(await grip(id), 5, 0, () => page.locator('.gap-mark').count())) >= 2
+    results.facts.equalGapKeepsPlace = same(await placeOf(id), home)
+  }
   const start = await grip(id)
   await page.mouse.move(start.x, start.y)
   await page.mouse.down()
@@ -482,5 +489,5 @@ fs.rmSync(folder, { recursive: true, force: true })
 console.log(JSON.stringify(results, null, 2))
 const worse = Object.entries(CEILING).flatMap(([state, limits]) => Object.entries(limits).filter(([what, most]) => results.counts[state][what] > most).map(([what, most]) => `${state}.${what} is ${results.counts[state][what]}, at most ${most}`))
 assert.deepEqual(worse, [], 'the drawing got worse')
-for (const fact of ['boxStaysAsShown', 'boxOnGrid', 'oneUndoForADrag', 'escapeCancelsADrag', 'sizeStaysAsShown', 'arrangeKeepsHandPlacedBend', 'arrangeKeepsHandPlacedName', 'arrangeKeepsHandPlacedEnd', 'pulledIntoLine', 'pulledBoxStaysAsShown', 'bendMakesLine', 'bendStaysAsShown', 'bendOnGrid', 'bendOneUndo', 'bendEscapeCancels', 'bendsGoWithBoxes', 'bendDoubleClickRemoves', 'bendDoubleClickNoNameBox', 'lineHasAMenu', 'lineNameTypedInPlace', 'backspaceKeepsLine', 'escapeLeavesName']) assert.equal(results.facts[fact], true, fact)
+for (const fact of ['boxStaysAsShown', 'boxOnGrid', 'oneUndoForADrag', 'escapeCancelsADrag', 'sizeStaysAsShown', 'arrangeKeepsHandPlacedBend', 'arrangeKeepsHandPlacedName', 'arrangeKeepsHandPlacedEnd', 'pulledIntoLine', 'pulledBoxStaysAsShown', 'bendMakesLine', 'bendStaysAsShown', 'bendOnGrid', 'bendOneUndo', 'bendEscapeCancels', 'bendsGoWithBoxes', 'bendDoubleClickRemoves', 'bendDoubleClickNoNameBox', 'equalGapsShown', 'equalGapKeepsPlace', 'lineHasAMenu', 'lineNameTypedInPlace', 'backspaceKeepsLine', 'escapeLeavesName']) assert.equal(results.facts[fact], true, fact)
 console.log('baseline passed')

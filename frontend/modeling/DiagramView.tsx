@@ -107,6 +107,7 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
   const planned = useRef<{ relationships: object; lines: object; elements: object; key: string } | null>(null) // What the lines were last worked out from.
   const lineUpWith = useRef<Rect[]>([]) // The boxes that stay put during a drag.
   const [guides, setGuides] = useState<Guides>({ x: [], y: [] })
+  const [gaps, setGaps] = useState<Rect[]>([]) // Marks across the gaps that are equal.
   const connectingRef = useRef(false)
   const connectFrom = useRef<{ x: number; y: number } | null>(null) // Where the line that is being drawn was started, on the screen.
   // The view fits the content when a diagram opens, but an empty diagram stays put when its first element is added.
@@ -644,6 +645,7 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
     if (!mine?.width || !mine.height) return at
     const found = alignGuides({ ...at, width: mine.width, height: mine.height }, lineUpWith.current, GUIDE_NEAR / getZoom())
     setGuides(found.guides)
+    setGaps(found.gaps)
     return { x: found.x, y: found.y }
   }
 
@@ -1024,6 +1026,7 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
           dragStarts.current = new Map()
           carried.current = []
           setGuides({ x: [], y: [] })
+          setGaps([])
           cancelled.current = false
           axis.current = null
         }}
@@ -1109,6 +1112,7 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
         <ViewportPortal>
           {guides.x.map((x) => <div key={`x${x}`} className="guide-line vertical" style={{ transform: `translate(${x}px, -5000px)` }} />)}
           {guides.y.map((y) => <div key={`y${y}`} className="guide-line horizontal" style={{ transform: `translate(-5000px, ${y}px)` }} />)}
+          {gaps.map((g, i) => <div key={`g${i}`} className={`gap-mark ${g.height === 0 ? 'level' : 'upright'}`} style={{ transform: `translate(${g.x}px, ${g.y}px)`, width: g.width || undefined, height: g.height || undefined }} />)}
         </ViewportPortal>
         <ZoomReporter />
       </ReactFlow>

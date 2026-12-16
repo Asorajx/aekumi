@@ -59,9 +59,53 @@ function snapAlong(start: number, size: number, others: number[], near: number):
   return { start: snapped, lines: [...new Set(lines)] }
 }
 
+// Where a box goes along one side to leave equal gaps: in the middle between its two neighbours in the row, or the same gap from a
+// neighbour as that neighbour has from the one beyond it. Only boxes that share the row count. A place off the grid is never used.
+function evenGapsAlong(moving: Rect, others: Rect[], near: number): { start: number; marks: Rect[] } | null {
+  const row = others.filter((o) => o.y < moving.y + moving.height && o.y + o.height > moving.y)
+  const before = row.filter((o) => o.x + o.width <= moving.x + near).sort((a, b) => b.x + b.width - (a.x + a.width))
+  const after = row.filter((o) => o.x >= moving.x + moving.width - near).sort((a, b) => a.x - b.x)
+  const middle = moving.y + moving.height / 2
+  const candidates: { start: number; marks: Rect[] }[] = []
+  const gap = (x: number, to: number) => ({ x, y: middle, width: to - x, height: 0 })
+  const left = before[0]
+  const right = after[0]
+  if (left && right) {
+    const room = right.x - (left.x + left.width) - moving.width
+    if (room >= 0) {
+      const start = left.x + left.width + room / 2
+      candidates.push({ start, marks: [gap(left.x + left.width, start), gap(start + moving.width, right.x)] })
+    }
+  }
+  const beyondLeft = left && before.find((o) => o.x + o.width <= left.x)
+  if (left && beyondLeft) {
+    const space = left.x - (beyondLeft.x + beyondLeft.width)
+    const start = left.x + left.width + space
+    candidates.push({ start, marks: [gap(beyondLeft.x + beyondLeft.width, left.x), gap(left.x + left.width, start)] })
+  }
+  const beyondRight = right && after.find((o) => o.x >= right.x + right.width)
+  if (right && beyondRight) {
+    const space = beyondRight.x - (right.x + right.width)
+    const start = right.x - space - moving.width
+    candidates.push({ start, marks: [gap(start + moving.width, right.x), gap(right.x + right.width, beyondRight.x)] })
+  }
+  const usable = candidates.filter((c) => Math.abs(c.start - moving.x) <= near && c.start % STEP === 0 && c.marks.every((m) => m.width > 0))
+  return usable.sort((a, b) => Math.abs(a.start - moving.x) - Math.abs(b.start - moving.x))[0] ?? null
+}
+
+const across = (r: Rect): Rect => ({ x: r.y, y: r.x, width: r.height, height: r.width })
+
 // A dragged box is moved onto the edges and middles of the other boxes when it is near them, along each side on its own.
-export function alignGuides(moving: Rect, others: Rect[], near: number): { x: number; y: number; guides: Guides } {
-  const across = snapAlong(moving.x, moving.width, others.flatMap((o) => points(o.x, o.width)), near)
+export function alignGuides(moving: Rect, others: Rect[], near: number): { x: number; y: number; guides: Guides; gaps: Rect[] } {
+  const along = snapAlong(moving.x, moving.width, others.flatMap((o) => points(o.x, o.width)), near)
   const down = snapAlong(moving.y, moving.height, others.flatMap((o) => points(o.y, o.height)), near)
-  return { x: across.start, y: down.start, guides: { x: across.lines, y: down.lines } }
+  let x = along.start
+  let y = down.start
+  const gaps: Rect[] = []
+  // Where no edge or middle lines up on a side, the box is put at an equal gap instead. Where one does, the gaps are only marked if they are equal as well.
+  const even = evenGapsAlong({ ...moving, x, y }, others, near)
+  if (even && (along.lines.length === 0 || Math.abs(even.start - x) < 0.5)) { x = even.start; gaps.push(...even.marks) }
+  const upDown = evenGapsAlong(across({ ...moving, x, y }), others.map(across), near)
+  if (upDown && (down.lines.length === 0 || Math.abs(upDown.start - y) < 0.5)) { y = upDown.start; gaps.push(...upDown.marks.map(across)) }
+  return { x, y, guides: { x: along.lines, y: down.lines }, gaps }
 }

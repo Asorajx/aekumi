@@ -20,7 +20,7 @@ export class Unsupported extends Error {
 // picked line, the handles of a picked message, bar, lifeline or fragment, and the areas that only take clicks.
 const EDITING = [
   '.react-flow__handle', '.react-flow__resize-control', '.react-flow__edge-interaction', '.react-flow__node-suggested',
-  '.line-toolbar', '.line-end-handle', '.line-name-handle', '.bend-handle', '.elbow-segment', '.refusal-tip', '.boundary-frame',
+  '.line-toolbar', '.line-end-handle', '.line-name-handle', '.bend-handle', '.gap-mark', '.elbow-segment', '.refusal-tip', '.boundary-frame',
   '.seq-hit', '.seq-fragment-else-hit', '.seq-handle', '.seq-end', '.seq-ghost', '.seq-size', '.seq-frame',
 ].join(', ')
 

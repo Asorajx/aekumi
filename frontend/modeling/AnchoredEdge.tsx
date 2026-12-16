@@ -41,8 +41,9 @@ export function rectOf(node: InternalNode): Rect | null {
 }
 
 // The spread holds the side and place worked out for an end that was not placed by hand: level with the other end, or apart from other lines.
+// It also holds the place of the bend when the usual one would lie on another line.
 // The line is the relationship as this diagram draws it, and the diagram it is in.
-type EdgeData = { diagramId: string; line: DrawnLine; fromAnchor: Anchor | null; toAnchor: Anchor | null; spread?: { from?: Anchor; to?: Anchor }; labelPlace?: Point }
+type EdgeData = { diagramId: string; line: DrawnLine; fromAnchor: Anchor | null; toAnchor: Anchor | null; spread?: { from?: Anchor; to?: Anchor; at?: number; out?: number }; labelPlace?: Point }
 
 // The shape at one end of a line. It is drawn in the colour of the line, and it grows with the line's width. The line
 // stops partway into it, so a thick line never shows beside the narrow tip. The reach is how far the line stopped short.
@@ -105,7 +106,7 @@ export default function AnchoredEdge({ id, source, target, data, selected: picke
   // While the end is over something it cannot be moved to, the line shows it, in red.
   const refused = !!moving?.refused
   const outer = look.elbow && !loop && !bends.length ? outerSide(sides.from, sides.to) : null
-  const offset = dragged?.out ?? relationship.elbowOut ?? OUTER
+  const offset = dragged?.out ?? relationship.elbowOut ?? spread?.out ?? OUTER
   const axis = look.elbow && !loop && !bends.length ? (elbowAxis(sides.from, sides.to) ?? outer?.axis ?? null) : null
   const bent = bends.length ? routeThrough(start, sides.from, bends, end, sides.to, look.elbow) : null
   const middle = bent ? alongRoute(bent, 0.5) : null
@@ -123,7 +124,7 @@ export default function AnchoredEdge({ id, source, target, data, selected: picke
         targetPosition: POSITION[sides.to],
         borderRadius: 3,
         offset,
-        stepPosition: dragged?.fraction ?? relationship.elbowAt ?? 0.5,
+        stepPosition: dragged?.fraction ?? relationship.elbowAt ?? spread?.at ?? 0.5,
       })
     : [`M${start.x},${start.y}L${end.x},${end.y}`, (start.x + end.x) / 2, (start.y + end.y) / 2]
 

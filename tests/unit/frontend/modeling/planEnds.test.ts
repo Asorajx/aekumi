@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { pointOn } from '../../../../frontend/modeling/anchors'
 import type { Anchor } from '../../../../shared/schema'
 import { crossesBox, routeBetween } from '../../../../frontend/modeling/keepEnds'
-import { planEnds } from '../../../../frontend/modeling/planEnds'
+import { lengthTogether, planEnds } from '../../../../frontend/modeling/planEnds'
 import type { PlanLine } from '../../../../frontend/modeling/planEnds'
 
 
@@ -246,5 +246,49 @@ describe('planEnds: a box near the obvious way', () => {
     const e = endsOf(planEnds([l], boxes, frames), l, boxes)
     const route = routeBetween(boxes.a, boxes.b, e.fromAnchor ?? null, e.toAnchor ?? null, true)
     expect(crossesBox(route, boxes.inTheWay)).toBe(false)
+  })
+})
+
+
+/* =========================
+   Lines that lie on each other
+   ========================= */
+
+describe('planEnds: lines kept apart', () => {
+  // Two lines with their ends placed by hand on the same sides, so their middle parts would be on the same upright line.
+  const boxes = { a: box(0, 0), b: box(300, 200), c: box(0, 20), d: box(300, 260) }
+  const right: Anchor = { side: 'right', offset: 0.5 }
+  const left: Anchor = { side: 'left', offset: 0.5 }
+  const placed = { fromAnchor: right, toAnchor: left }
+  const routeOf = (plan: ReturnType<typeof planEnds>, l: PlanLine) => routeBetween(l.from, l.to, l.fromAnchor ?? null, l.toAnchor ?? null, true, plan[l.id]?.at ?? l.at, l.out)
+
+  it('gives one of two lines that lie on each other another place for its bend', () => {
+    const one = line('one', 'a', 'b', boxes, placed)
+    const two = line('two', 'c', 'd', boxes, placed)
+    expect(lengthTogether(routeOf({}, one), routeOf({}, two))).toBeGreaterThan(12)
+    const plan = planEnds([one, two], boxes, frames)
+    expect(lengthTogether(routeOf(plan, one), routeOf(plan, two))).toBeLessThanOrEqual(12)
+    expect([plan.one?.at, plan.two?.at].filter((at) => at !== undefined)).toHaveLength(1)
+  })
+
+  it('does not move the bend of a line that was moved by hand, or one that is drawn straight', () => {
+    const one = line('one', 'a', 'b', boxes, { ...placed, manual: true, at: 0.5 })
+    const two = line('two', 'c', 'd', boxes, placed)
+    const plan = planEnds([one, two], boxes, frames)
+    expect(plan.one?.at).toBeUndefined()
+    expect(plan.two?.at).toBeDefined()
+    const straight = planEnds([line('one', 'a', 'b', boxes, { ...placed, plain: true }), line('two', 'c', 'd', boxes, { ...placed, plain: true })], boxes, frames)
+    expect(straight.one?.at).toBeUndefined()
+    expect(straight.two?.at).toBeUndefined()
+  })
+
+  it('leaves lines alone that leave one box together, and lines that are apart already', () => {
+    const together = planEnds([line('one', 'a', 'b', boxes, placed), line('two', 'a', 'd', boxes, placed)], boxes, frames)
+    expect(together.one?.at).toBeUndefined()
+    expect(together.two?.at).toBeUndefined()
+    const apart = { a: box(0, 0), b: box(300, 200), c: box(0, 400), d: box(300, 600) }
+    const alone = planEnds([line('one', 'a', 'b', apart, placed), line('two', 'c', 'd', apart, placed)], apart, frames)
+    expect(alone.one?.at).toBeUndefined()
+    expect(alone.two?.at).toBeUndefined()
   })
 })

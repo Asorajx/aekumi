@@ -289,7 +289,7 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
       if (!text || r.from === r.to || !from || !to) return []
       const fromAnchor = r.fromAnchor ?? r.drawnFrom ?? spread[r.id]?.from ?? null
       const toAnchor = r.toAnchor ?? r.drawnTo ?? spread[r.id]?.to ?? null
-      return [{ id: r.id, size: labelSize(text, r.labelWidth), at: r.labelAt, route: routeBetween(from, to, fromAnchor, toAnchor, lineOf(r).elbow, r.elbowAt, r.elbowOut, r.bends) }]
+      return [{ id: r.id, size: labelSize(text, r.labelWidth), at: r.labelAt, route: routeBetween(from, to, fromAnchor, toAnchor, lineOf(r).elbow, r.elbowAt ?? spread[r.id]?.at, r.elbowOut ?? spread[r.id]?.out, r.bends) }]
     })
     const covered = [...Object.entries(measured).filter(([id]) => !frames.has(id)).map(([, b]) => b), ...names.map((n) => n.rect)]
     // The numbers and roles at the ends are kept clear of too.

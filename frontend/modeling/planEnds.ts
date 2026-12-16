@@ -1,6 +1,7 @@
 import type { Anchor } from '../../shared/schema'
 import { centreOf, endpoints, pointOn, SIDES, spreadEnds } from './anchors'
 import type { Line, Point, Rect } from './anchors'
+import { OUTER } from './elbow'
 import { crossesBox, routeBetween } from './keepEnds'
 
 
@@ -14,7 +15,8 @@ import { crossesBox, routeBetween } from './keepEnds'
 // moved by hand. A line that is already as good as it can be is left as it is. The ends are worked out again each time a box moves.
 
 type Side = Anchor['side']
-export type Plan = Record<string, { from?: Anchor; to?: Anchor }>
+// An end is a side and a place on it. The at of a line is how far along its bend is, and the out how far out its outer part goes, for a line that would lie on another with the usual ones.
+export type Plan = Record<string, { from?: Anchor; to?: Anchor; at?: number; out?: number }>
 
 // A line between two boxes. Manual is a line whose bend was moved by hand. Plain is a line drawn straight, with no right angles.
 export type PlanLine = Line & { manual?: boolean; plain?: boolean; at?: number; out?: number }
@@ -22,6 +24,11 @@ export type PlanLine = Line & { manual?: boolean; plain?: boolean; at?: number; 
 // The least that two straight lines on one side should be apart, and the least they can be before they are taken for one line.
 const GAP = 12
 const CLOSE = 4
+// How much of two lines may lie on each other before they are taken for one.
+const TOGETHER = 12
+// Other places for the bend of an elbow line, along from its start, and other distances for its outer part.
+const BENDS = [0.35, 0.65, 0.2, 0.8]
+const OUTS = [OUTER * 2, OUTER * 3]
 // A multiple of this is a place on the grid.
 const STEP = 10
 // How much the boxes must overlap, and how far apart they must be, for a straight line between them to be worth it.
@@ -106,6 +113,22 @@ type Item = { line: PlanLine; axis: 'x' | 'y'; sideA: Side; sideB: Side; c: numb
 // the box that is dragged still keep clear of the others.
 // The names that hang under boxes, such as an actor's, are in the way as well, also of the lines of the box they belong to, so no line goes through one.
 export type Label = { owner: string; rect: Rect }
+
+// How far two straight parts of lines lie on each other: level on the same height, or upright on the same place.
+function overlapOf(p: Point, q: Point, r: Point, s: Point): number {
+  const run = (axis: 'x' | 'y', across: 'x' | 'y') =>
+    Math.abs(p[across] - q[across]) < 1 && Math.abs(r[across] - s[across]) < 1 && Math.abs(p[across] - r[across]) < CLOSE
+      ? Math.max(0, Math.min(Math.max(p[axis], q[axis]), Math.max(r[axis], s[axis])) - Math.max(Math.min(p[axis], q[axis]), Math.min(r[axis], s[axis])))
+      : 0
+  return run('x', 'y') + run('y', 'x')
+}
+
+// How much of two routes lie on each other.
+export function lengthTogether(a: Point[], b: Point[]): number {
+  let total = 0
+  for (let i = 1; i < a.length; i += 1) for (let j = 1; j < b.length; j += 1) total += overlapOf(a[i - 1], a[i], b[j - 1], b[j])
+  return total
+}
 
 export function planEnds(lines: PlanLine[], boxes: Record<string, Rect>, frames: Set<string>, moving: Set<string> = new Set(), labels: Label[] = []): Plan {
   const spread = spreadEnds(lines)
@@ -423,6 +446,28 @@ export function planEnds(lines: PlanLine[], boxes: Record<string, Rect>, frames:
       if (best.score < 1000) break
     }
     if (best.from !== nowFrom || best.to !== nowTo) plan[l.id] = { ...(l.fromAnchor ? {} : { from: best.from ?? undefined }), ...(l.toAnchor ? {} : { to: best.to ?? undefined }) }
+  }
+
+  // Elbow lines that would lie on each other get another place for their bend, so each can be seen. Lines of one box that leave it together are meant to,
+  // and a line whose bend was placed by hand, or that is drawn straight, is never moved. It does not take a place that goes through more boxes.
+  const drawn = (l: PlanLine, at?: number, out?: number) => routeBetween(l.from, l.to, plan[l.id]?.from ?? l.fromAnchor ?? null, plan[l.id]?.to ?? l.toAnchor ?? null, !l.plain, at ?? l.at, out ?? l.out)
+  const sharesBox = (a: PlanLine, b: PlanLine) => a.fromId === b.fromId || a.fromId === b.toId || a.toId === b.fromId || a.toId === b.toId
+  const movable = (l: PlanLine) => !l.plain && !l.manual && l.at === undefined && l.fromId !== l.toId
+  const placed = lines.filter((l) => l.fromId !== l.toId && !movable(l)).map((l) => ({ line: l, route: drawn(l) }))
+  const lies = (l: PlanLine, route: Point[]) => placed.some((p) => !sharesBox(p.line, l) && lengthTogether(p.route, route) > TOGETHER)
+  for (const l of lines.filter(movable).sort((a, b) => (a.id < b.id ? -1 : 1))) {
+    let route = drawn(l)
+    if (lies(l, route)) {
+      const most = hits(route, l)
+      for (const place of [...BENDS.map((at): { at?: number; out?: number } => ({ at })), ...OUTS.map((out): { at?: number; out?: number } => ({ out }))]) {
+        const other = drawn(l, place.at, place.out)
+        if (lies(l, other) || hits(other, l) > most) continue
+        plan[l.id] = { ...plan[l.id], ...place }
+        route = other
+        break
+      }
+    }
+    placed.push({ line: l, route })
   }
   return plan
 }

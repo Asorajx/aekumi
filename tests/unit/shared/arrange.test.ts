@@ -340,17 +340,14 @@ describe('releaseEnds', () => {
     r3: { dashed: true },
   }
 
-  it('lets go of the placed ends of a line only at the boxes that moved', () => {
+  it('lets go of the crosses a line was drawn between, only at the boxes that moved, and keeps an end that was placed by hand', () => {
     const released = releaseEnds(relationships, looks, new Set(['a']))
-    expect(released).toEqual({ r1: { fromAnchor: null, drawnFrom: null } })
+    expect(released).toEqual({ r1: { drawnFrom: null } })
   })
 
   it('lets go of both ends of a line when both its boxes moved', () => {
     const released = releaseEnds(relationships, looks, new Set(['a', 'b', 'c']))
-    expect(released).toEqual({
-      r1: { fromAnchor: null, drawnFrom: null, toAnchor: null, drawnTo: null },
-      r2: { fromAnchor: null, drawnFrom: null, toAnchor: null, drawnTo: null },
-    })
+    expect(released).toEqual({ r1: { drawnFrom: null }, r2: { drawnTo: null } })
   })
 
   it('leaves out a line that has no placed ends, and a line whose boxes did not move', () => {

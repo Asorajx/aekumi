@@ -198,18 +198,18 @@ function clearOf(group: Area[], others: ArrangeBox[]): { dx: number; dy: number 
    Lines that leave the boxes that moved
    ========================= */
 
-type Placing = Pick<LineLook, 'fromAnchor' | 'toAnchor' | 'drawnFrom' | 'drawnTo'>
+type Placing = Pick<LineLook, 'drawnFrom' | 'drawnTo'>
 
-// A line that was placed on a cross or an anchor at a box that has now moved lets go of it at that end, and meets the side that faces the other
-// box again. Looks that are not about where a line leaves a box are not touched, and neither are the ends at boxes that did not move.
+// A line that was drawn between crosses lets go of the cross at a box that has now moved, and meets the side that faces the other box again. An end
+// that was placed by hand stays where it was put. Other looks are not touched, and neither are the ends at boxes that did not move.
 export function releaseEnds(relationships: { id: string; from: string; to: string }[], looks: Record<string, LineLook | undefined>, moved: Set<string>): Record<string, Placing> {
   const released: Record<string, Placing> = {}
   for (const r of relationships) {
     const look = looks[r.id]
-    if (!look || !(look.fromAnchor || look.toAnchor || look.drawnFrom || look.drawnTo)) continue
+    if (!look || !(look.drawnFrom || look.drawnTo)) continue
     const letGo: Placing = {}
-    if (moved.has(r.from)) Object.assign(letGo, { fromAnchor: null, drawnFrom: null })
-    if (moved.has(r.to)) Object.assign(letGo, { toAnchor: null, drawnTo: null })
+    if (look.drawnFrom && moved.has(r.from)) letGo.drawnFrom = null
+    if (look.drawnTo && moved.has(r.to)) letGo.drawnTo = null
     if (Object.keys(letGo).length) released[r.id] = letGo
   }
   return released

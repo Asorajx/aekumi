@@ -80,9 +80,9 @@ export function endpoints(from: Rect, to: Rect, fromAnchor: Anchor | null, toAnc
 export type Line = { id: string; fromId: string; toId: string; from: Rect; to: Rect; fromAnchor?: Anchor | null; toAnchor?: Anchor | null }
 
 // The places for lines that share a side: two lines use the outer crosses, three use all of them, and more than
-// that are spaced evenly along the side.
+// that are spaced evenly between the outer crosses, so none is at a corner.
 const sharedPlaces = (count: number) =>
-  count === 2 ? [0.25, 0.75] : count === 3 ? SLOTS : Array.from({ length: count }, (_, i) => (i + 1) / (count + 1))
+  count === 2 ? [0.25, 0.75] : count === 3 ? SLOTS : Array.from({ length: count }, (_, i) => 0.2 + (0.6 * i) / (count - 1))
 
 // Lines that end on the same side of the same box would lie on top of each other. This gives each of them its
 // own place along that side, with the line from the box that is further up or left coming first so the

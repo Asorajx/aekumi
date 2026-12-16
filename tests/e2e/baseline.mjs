@@ -20,26 +20,25 @@ if (!show) process.env.AEKUMI_HIDE_WINDOW = 'offscreen'
    ========================= */
 
 // The most of each problem there may be. Lower these when the app gets better.
-// At this stage line ends can lie at a corner, so that limit is higher.
 const NONE = { boxOnBox: 0, boxesClose: 0, labelOnBox: 0, labelOnBend: 0, labelOnLabel: 0, lineThroughBox: 0, endOnCorner: 0 }
 const CEILING = {
-  opened: { ...NONE, shareAnEnd: 1, runTogether: 0, crossings: 18, endOnCorner: 6 },
+  opened: { ...NONE, shareAnEnd: 1, runTogether: 0, crossings: 18 },
   // The one name close to a bend here sits 8 units from the corner, and the drawn corner is rounded, so its points count as near.
-  leftToRight: { ...NONE, labelOnBend: 1, shareAnEnd: 0, runTogether: 0, crossings: 2, endOnCorner: 3 },
-  topToBottom: { ...NONE, shareAnEnd: 0, runTogether: 0, crossings: 3, endOnCorner: 5 },
-  handOpened: { ...NONE, shareAnEnd: 1, runTogether: 0, crossings: 18, endOnCorner: 6 },
-  handArranged: { ...NONE, labelOnBend: 1, shareAnEnd: 0, runTogether: 0, crossings: 2, endOnCorner: 3 },
+  leftToRight: { ...NONE, labelOnBend: 1, shareAnEnd: 0, runTogether: 0, crossings: 2 },
+  topToBottom: { ...NONE, shareAnEnd: 0, runTogether: 0, crossings: 3 },
+  handOpened: { ...NONE, shareAnEnd: 1, runTogether: 0, crossings: 18 },
+  handArranged: { ...NONE, labelOnBend: 1, shareAnEnd: 0, runTogether: 0, crossings: 2 },
   // Every box is picked, so each row and column is spread on its own and none lies on another. Lines between boxes put close together have
   // little room, so names stay near a bend.
-  arrangedThenDistributed: { ...NONE, labelOnBend: 3, shareAnEnd: 0, runTogether: 0, crossings: 4, endOnCorner: 2 },
-  distributedAll: { ...NONE, labelOnBend: 3, shareAnEnd: 0, runTogether: 1, crossings: 21, endOnCorner: 3 },
-  distributedBoth: { ...NONE, labelOnBend: 3, shareAnEnd: 0, runTogether: 1, crossings: 21, endOnCorner: 3 },
+  arrangedThenDistributed: { ...NONE, labelOnBend: 3, shareAnEnd: 0, runTogether: 0, crossings: 4 },
+  distributedAll: { ...NONE, labelOnBend: 3, shareAnEnd: 0, runTogether: 1, crossings: 21 },
+  distributedBoth: { ...NONE, labelOnBend: 3, shareAnEnd: 0, runTogether: 1, crossings: 21 },
   // Three boxes are picked and a fourth that is not lies between them, so it has to be kept clear of.
-  distributedSome: { ...NONE, labelOnBend: 1, shareAnEnd: 1, runTogether: 0, crossings: 20, endOnCorner: 5 },
+  distributedSome: { ...NONE, labelOnBend: 1, shareAnEnd: 1, runTogether: 0, crossings: 20 },
   // The picked boxes keep 40 units from the ones that are not, which moves them further and costs crossings.
-  selectionArranged: { ...NONE, shareAnEnd: 0, runTogether: 0, crossings: 25, endOnCorner: 1 },
+  selectionArranged: { ...NONE, shareAnEnd: 0, runTogether: 0, crossings: 25 },
   // A name has no room between two boxes that were put almost touching, so two names are left on a box.
-  afterDrag: { ...NONE, labelOnBox: 2, shareAnEnd: 0, runTogether: 0, crossings: 22, endOnCorner: 4 },
+  afterDrag: { ...NONE, labelOnBox: 2, shareAnEnd: 0, runTogether: 0, crossings: 22 },
 }
 
 

@@ -30,7 +30,7 @@ const TOGETHER = 12
 const BENDS = [0.35, 0.65, 0.2, 0.8]
 const OUTS = [OUTER * 2, OUTER * 3]
 // Other places along a side for an end, tried when the bend cannot be moved to keep a line off another.
-const SLIDES = [0.25, 0.75, 0.15, 0.85, 0.35, 0.65]
+const SLIDES = [0.25, 0.75, 0.35, 0.65]
 // A multiple of this is a place on the grid.
 const STEP = 10
 // How much the boxes must overlap, and how far apart they must be, for a straight line between them to be worth it.
@@ -53,7 +53,7 @@ const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(
 // Where along an axis a line can meet a box: not at the corners, and on an oval only in its middle part.
 function usable(r: Rect, axis: 'x' | 'y'): [number, number] {
   const length = size(r, axis)
-  const margin = r.ellipse ? length * 0.2 : Math.min(10, length / 4)
+  const margin = r.ellipse ? length * 0.2 : Math.min(length / 4, Math.max(10, length * 0.12))
   return [r[axis] + margin, r[axis] + length - margin]
 }
 
@@ -68,7 +68,7 @@ const anchorAtPlace = (r: Rect, side: Side, c: number): Anchor => ({ side, offse
 const placeOf = (r: Rect, a: Anchor) => pointOn(r, a)[ALONG[a.side]]
 
 // The places for a straight line, best first: the multiples of 10 nearest the middle of where the two boxes overlap, or the exact middle when there is
-// none. When the overlap is too small for the usual margins, it is the middle of what there is.
+// none. When the overlap is too small for the usual margins, it is the middle of what there is, unless that is at a corner of either box.
 function placesBetween(a: Rect, b: Rect, axis: 'x' | 'y'): { places: number[]; low: number; high: number } | null {
   const [la, ha] = usable(a, axis)
   const [lb, hb] = usable(b, axis)
@@ -79,6 +79,9 @@ function placesBetween(a: Rect, b: Rect, axis: 'x' | 'y'): { places: number[]; l
     high = Math.min(a[axis] + size(a, axis), b[axis] + size(b, axis)) - CLOSE
     if (high < low) return null
     const middle = (low + high) / 2
+    // A line that would meet either box at its corner is not drawn straight.
+    const away = (r: Rect) => middle >= r[axis] + size(r, axis) * 0.1 && middle <= r[axis] + size(r, axis) * 0.9
+    if (!away(a) || !away(b)) return null
     return { places: [middle], low: middle, high: middle }
   }
   const middle = (low + high) / 2
@@ -424,8 +427,9 @@ export function planEnds(lines: PlanLine[], boxes: Record<string, Rect>, frames:
     const first = route(nowFrom, nowTo)
     if (hits(first, l) === 0) continue
     const score = (points: Point[]) => hits(points, l) * 1000 + (points.length - 2) * 10
-    let best = { score: score(first), from: nowFrom, to: nowTo }
+    let best: { score: number; from: Anchor | null; to: Anchor | null; at?: number; out?: number } = { score: score(first), from: nowFrom, to: nowTo }
     const seen = new Map<string, number[]>()
+    const tried: { a: Anchor; b: Anchor }[] = []
     const clear = (box: string, r: Rect, a: Anchor) => {
       const key = `${box}:${a.side}`
       if (!seen.has(key)) seen.set(key, endsOn(key, l.id))
@@ -440,6 +444,7 @@ export function planEnds(lines: PlanLine[], boxes: Record<string, Rect>, frames:
               const b = l.toAnchor ?? { side: sb, offset: ob }
               if ((!l.fromAnchor && !clear(l.fromId, l.from, a)) || (!l.toAnchor && !clear(l.toId, l.to, b))) continue
               const sc = score(route(a, b))
+              tried.push({ a, b })
               if (sc < best.score) best = { score: sc, from: a, to: b }
             }
           }
@@ -447,13 +452,31 @@ export function planEnds(lines: PlanLine[], boxes: Record<string, Rect>, frames:
       }
       if (best.score < 1000) break
     }
-    if (best.from !== nowFrom || best.to !== nowTo) plan[l.id] = { ...(l.fromAnchor ? {} : { from: best.from ?? undefined }), ...(l.toAnchor ? {} : { to: best.to ?? undefined }) }
+    // Where every way still goes through a box, the bend is moved along, or the outer part of the line pushed further out, to find a gap between the boxes.
+    if (best.score >= 1000) {
+      const places: { at?: number; out?: number }[] = [...BENDS.map((at) => ({ at })), ...OUTS.map((out) => ({ out }))]
+      for (const { a, b } of [{ a: nowFrom, b: nowTo }, ...tried]) {
+        if (!a || !b) continue
+        for (const place of places) {
+          const sc = score(routeBetween(l.from, l.to, a, b, true, place.at ?? l.at, place.out ?? l.out))
+          if (sc < best.score) best = { score: sc, from: a, to: b, ...place }
+        }
+      }
+    }
+    if (best.from !== nowFrom || best.to !== nowTo || best.at !== undefined || best.out !== undefined) {
+      plan[l.id] = {
+        ...(l.fromAnchor ? {} : { from: best.from ?? undefined }),
+        ...(l.toAnchor ? {} : { to: best.to ?? undefined }),
+        ...(best.at === undefined ? {} : { at: best.at }),
+        ...(best.out === undefined ? {} : { out: best.out }),
+      }
+    }
   }
 
   // Elbow lines that would lie on each other get another place for their bend, so each can be seen. Lines of one box that leave it together are meant to,
   // and a line whose bend was placed by hand, or that is drawn straight, is never moved. It does not take a place that goes through more boxes.
   const drawn = (l: PlanLine, at?: number, out?: number, from?: Anchor, to?: Anchor) =>
-    routeBetween(l.from, l.to, from ?? plan[l.id]?.from ?? l.fromAnchor ?? null, to ?? plan[l.id]?.to ?? l.toAnchor ?? null, !l.plain, at ?? l.at, out ?? l.out)
+    routeBetween(l.from, l.to, from ?? plan[l.id]?.from ?? l.fromAnchor ?? null, to ?? plan[l.id]?.to ?? l.toAnchor ?? null, !l.plain, at ?? plan[l.id]?.at ?? l.at, out ?? l.out)
   const sharesBox = (a: PlanLine, b: PlanLine) => a.fromId === b.fromId || a.fromId === b.toId || a.toId === b.fromId || a.toId === b.toId
   const movable = (l: PlanLine) => !l.plain && !l.manual && l.at === undefined && l.fromId !== l.toId
   const placed = lines.filter((l) => l.fromId !== l.toId && !movable(l)).map((l) => ({ line: l, route: drawn(l) }))

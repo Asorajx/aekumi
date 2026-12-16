@@ -119,6 +119,15 @@ describe('spreadEnds', () => {
     expect(result['2'].to).toBe(0.75)
   })
 
+  it('spaces five lines on one side between the outer crosses, none at a corner', () => {
+    const lines = ['1', '2', '3', '4', '5'].map((id, i) => line(id, `a${id}`, box(0, i * 20 - 40), 'b', box(400, 0)))
+    const places = Object.values(spreadEnds(lines)).map((p) => p.to!).sort((a, b) => a - b)
+    expect(places).toHaveLength(5)
+    expect(places[0]).toBeCloseTo(0.2)
+    expect(places[4]).toBeCloseTo(0.8)
+    expect(places[1] - places[0]).toBeCloseTo(0.15)
+  })
+
   it('uses all three crosses for three lines', () => {
     const result = spreadEnds([
       line('1', 'a', box(0, 0), 'b', box(400, 0)),

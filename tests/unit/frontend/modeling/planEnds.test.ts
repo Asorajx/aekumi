@@ -26,6 +26,44 @@ const frames = new Set<string>()
 
 
 /* =========================
+   A way between the boxes
+   ========================= */
+
+describe('planEnds, when every side leads into a box', () => {
+  it('moves the bend along to a gap between two boxes', () => {
+    // The line ends on the left of the far box. Round the bottom of the first box it runs into the one under it, and across the right it
+    // runs into the one on the right, unless its upright part is put in the gap between the two.
+    // A box over the far one shuts the way in from above.
+    const boxes = { a: box(660, 630, 160, 74), under: box(720, 820, 160, 98), beside: box(1050, 620, 160, 98), over: box(1250, 630, 160, 74), b: box(1290, 830, 160, 74) }
+    const l = line('l', 'a', 'b', boxes, { toAnchor: { side: 'left', offset: 0.5 } })
+    const plan = planEnds([l], boxes, frames)
+    const from = plan.l?.from ?? l.fromAnchor ?? null
+    const route = routeBetween(boxes.a, boxes.b, from, l.toAnchor!, true, plan.l?.at, plan.l?.out)
+    expect(crossesBox(route, boxes.under)).toBe(false)
+    expect(crossesBox(route, boxes.beside)).toBe(false)
+    expect(crossesBox(route, boxes.over)).toBe(false)
+  })
+})
+
+
+/* =========================
+   Away from the corners
+   ========================= */
+
+describe('planEnds, ends of lines near a corner', () => {
+  it('keeps an end off the corner of a wide box that the other box only just reaches', () => {
+    // The wide box is 200 across and the other starts 170 along, so the two share only 30, at the corner of the wide one.
+    const boxes = { a: box(0, 0, 200, 60), b: box(170, 140, 200, 60) }
+    const l = line('l', 'a', 'b', boxes)
+    const { fromAnchor } = endsOf(planEnds([l], boxes, frames), l, boxes)
+    const share = fromAnchor ? (fromAnchor.side === 'top' || fromAnchor.side === 'bottom' ? fromAnchor.offset : fromAnchor.offset) : 0.5
+    expect(share).toBeGreaterThan(0.1)
+    expect(share).toBeLessThan(0.9)
+  })
+})
+
+
+/* =========================
    Straight lines
    ========================= */
 

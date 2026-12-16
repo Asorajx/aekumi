@@ -1013,14 +1013,15 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
         <button className="toolbar-button" aria-label={pickedBoxes === 0 ? 'Arrange Diagram' : 'Arrange Selection'} disabled={pickedBoxes === 1 || arrangeable.length < 2} onClick={() => arrangeDiagram()}>
           {pickedBoxes === 0 ? <ArrangeIcon /> : <ArrangeSelectionIcon />}
         </button>
-        {groupable && (
-          <button className="icon-button" aria-label={groupState(pickedIds).whole ? 'Ungroup' : 'Group'} data-shortcut={groupState(pickedIds).whole ? `${mod}Shift+G` : `${mod}G`} disabled={!groupState(pickedIds).whole && !groupState(pickedIds).canGroup} onClick={() => groupPicked(pickedIds)}>
-            {groupState(pickedIds).whole ? <UngroupIcon /> : <GroupIcon />}
-          </button>
-        )}
         {diagram.type !== 'usecase' && (
           <button className="icon-button" aria-label="Arrange direction" aria-haspopup="menu" disabled={pickedBoxes === 1 || arrangeable.length < 2} onClick={(e) => setArrangeMenu({ ...below(e.currentTarget), kind: 'direction' })}>
             <ChevronDownIcon />
+          </button>
+        )}
+        {groupable && <span className="toolbar-divider" role="separator" aria-orientation="vertical" />}
+        {groupable && (
+          <button className="icon-button" aria-label={groupState(pickedIds).whole ? 'Ungroup' : 'Group'} data-shortcut={groupState(pickedIds).whole ? `${mod}Shift+G` : `${mod}G`} disabled={!groupState(pickedIds).whole && !groupState(pickedIds).canGroup} onClick={() => groupPicked(pickedIds)}>
+            {groupState(pickedIds).whole ? <UngroupIcon /> : <GroupIcon />}
           </button>
         )}
         <PanelToggle />

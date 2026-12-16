@@ -3340,6 +3340,9 @@ section('wireframe', [], async () => {
     assert.ok(heading.y >= screen.y && button.y >= heading.y + heading.h - 1, 'the new parts should be inside the screen and one under the other')
 
     // Presenting shows one screen with the rest of the app hidden. A click on a button that goes to a screen shows that screen, and Escape ends it.
+    // The new parts are off to the side, so the whole diagram is brought into view before one is picked.
+    await page.keyboard.press('Control+1')
+    await page.waitForTimeout(300)
     await page.locator('.react-flow__node-wire', { hasText: 'Go' }).first().click({ force: true })
     await page.getByRole('button', { name: 'Present', exact: true }).click()
     await eventually(async () => await page.evaluate(() => document.documentElement.classList.contains('presenting')), 'Present should start presenting')

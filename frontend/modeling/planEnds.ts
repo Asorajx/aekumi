@@ -286,10 +286,13 @@ export function planEnds(lines: PlanLine[], boxes: Record<string, Rect>, frames:
     let best = { score: score(current), from: u.from, to: u.to }
     for (const sa of l.fromAnchor ? [l.fromAnchor.side] : facing(l.from, l.to)) {
       for (const sb of l.toAnchor ? [l.toAnchor.side] : facing(l.to, l.from)) {
-        const a = l.fromAnchor ?? towards(l.from, sa, l.toAnchor ? pointOn(l.to, l.toAnchor) : centreOf(l.to))
-        const b = l.toAnchor ?? towards(l.to, sb, pointOn(l.from, a))
-        const s = score(route(a, b))
-        if (s < best.score - WORTH) best = { score: s, from: a, to: b }
+        // Level with the other end where it can be, and the middle of the side, for when that goes through a box.
+        for (const a of l.fromAnchor ? [l.fromAnchor] : [towards(l.from, sa, l.toAnchor ? pointOn(l.to, l.toAnchor) : centreOf(l.to)), { side: sa, offset: 0.5 }]) {
+          for (const b of l.toAnchor ? [l.toAnchor] : [towards(l.to, sb, pointOn(l.from, a)), { side: sb, offset: 0.5 }]) {
+            const s = score(route(a, b))
+            if (s < best.score - WORTH) best = { score: s, from: a, to: b }
+          }
+        }
       }
     }
     if (best.from !== u.from || best.to !== u.to) chosen.set(l.id, { ...(l.fromAnchor ? {} : { from: best.from }), ...(l.toAnchor ? {} : { to: best.to }) })

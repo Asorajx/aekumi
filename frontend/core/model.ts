@@ -1266,7 +1266,7 @@ export function reverseRelationship(id: string) {
     ...(fromMultiplicity && { toMultiplicity: fromMultiplicity }),
   }
   const changes = linesOf(id).map((l) =>
-    lineChange(l.diagramId, id, { fromAnchor: l.toAnchor, toAnchor: l.fromAnchor, drawnFrom: l.drawnTo, drawnTo: l.drawnFrom, ...(l.elbowAt !== undefined && { elbowAt: 1 - l.elbowAt }) }),
+    lineChange(l.diagramId, id, { fromAnchor: l.toAnchor, toAnchor: l.fromAnchor, drawnFrom: l.drawnTo, drawnTo: l.drawnFrom, ...(l.elbowAt !== undefined && { elbowAt: 1 - l.elbowAt }), ...(l.labelAt !== undefined && { labelAt: 1 - l.labelAt }) }),
   )
   run([{ t: 'relationship', relationship: next }, ...changes.map((c) => c.op)], [{ t: 'relationship', relationship: before }, ...changes.map((c) => c.back)])
 }

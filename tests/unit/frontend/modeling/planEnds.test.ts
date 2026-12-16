@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { pointOn } from '../../../../frontend/modeling/anchors'
 import type { Anchor } from '../../../../shared/schema'
+import { crossesBox, routeBetween } from '../../../../frontend/modeling/keepEnds'
 import { planEnds } from '../../../../frontend/modeling/planEnds'
 import type { PlanLine } from '../../../../frontend/modeling/planEnds'
 
@@ -230,5 +231,20 @@ describe('planEnds: several lines on one side', () => {
     const e1 = endsOf(plan, one, boxes)
     const e2 = endsOf(plan, two, boxes)
     expect(Math.abs(e1.from!.y - e2.from!.y)).toBeGreaterThanOrEqual(4)
+  })
+})
+
+
+/* =========================
+   Going round a box
+   ========================= */
+
+describe('planEnds: a box near the obvious way', () => {
+  it('tries another place along a side when the nearest one goes through a box', () => {
+    const boxes = { a: box(300, 60, 180, 70), inTheWay: box(260, 230, 160, 70), b: box(60, 410, 220, 70) }
+    const l = line('l', 'a', 'b', boxes)
+    const e = endsOf(planEnds([l], boxes, frames), l, boxes)
+    const route = routeBetween(boxes.a, boxes.b, e.fromAnchor ?? null, e.toAnchor ?? null, true)
+    expect(crossesBox(route, boxes.inTheWay)).toBe(false)
   })
 })

@@ -99,10 +99,10 @@ describe('reverseRelationship', () => {
   })
 
   it('keeps each end where it was drawn in every diagram, so the line does not jump', () => {
-    updateLine('d1', 'r1', { fromAnchor: { side: 'right', offset: 0.25 }, drawnTo: { side: 'left', offset: 0.75 }, elbowAt: 0.25, dashed: true })
+    updateLine('d1', 'r1', { fromAnchor: { side: 'right', offset: 0.25 }, drawnTo: { side: 'left', offset: 0.75 }, elbowAt: 0.25, dashed: true, labelAt: 0.25, labelWidth: 90 })
     updateLine('d2', 'r1', { toAnchor: { side: 'top', offset: 0.5 } })
     reverseRelationship('r1')
-    expect(line('d1')).toMatchObject({ toAnchor: { side: 'right', offset: 0.25 }, drawnFrom: { side: 'left', offset: 0.75 }, elbowAt: 0.75, dashed: true })
+    expect(line('d1')).toMatchObject({ toAnchor: { side: 'right', offset: 0.25 }, drawnFrom: { side: 'left', offset: 0.75 }, elbowAt: 0.75, dashed: true, labelAt: 0.75, labelWidth: 90 })
     expect(line('d1').fromAnchor).toBeUndefined()
     expect(line('d1').drawnTo).toBeUndefined()
     expect(line('d2')).toMatchObject({ fromAnchor: { side: 'top', offset: 0.5 } })

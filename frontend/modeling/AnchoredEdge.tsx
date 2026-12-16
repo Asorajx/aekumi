@@ -3,12 +3,15 @@ import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, Position, useInternalNo
 import type { EdgeProps, InternalNode } from '@xyflow/react'
 import { allowedRelationshipTypes } from '../../shared/relationshipRules'
 import type { Anchor, LineEnd } from '../../shared/schema'
+import { labelSize, wrapLabel } from '../../shared/layout'
 import { useModel } from '../core/model'
 import { endpoints, nearestOnEdge, pointOn } from './anchors'
 import type { Point, Rect } from './anchors'
 import { elbowAxis, elbowSegments, OUTER, outerBend, outerSide, pathCorners } from './elbow'
 import { LOOP_FROM, LOOP_TO, loopLabelAt, loopLabelPlace, loopRoute } from './loop'
 import ElbowHandle from './ElbowHandle'
+import { alongRoute, clearShare, endTextPlaces } from './labelPlace'
+import LineLabel from './LineLabel'
 import EndHandle from './EndHandle'
 import type { Drag } from './ElbowHandle'
 import { END_SHAPES, LINE_LABELS } from './lineEnds'
@@ -26,11 +29,6 @@ import type { DrawnLine } from './lineStyle'
 const POSITION = { top: Position.Top, right: Position.Right, bottom: Position.Bottom, left: Position.Left }
 const OPPOSITE = { top: 'bottom', right: 'left', bottom: 'top', left: 'right' } as const
 
-// The empty space between the role or multiplicity and the end shape or the line, and the size of the text (an estimate of its width).
-const END_TEXT_GAP = 3
-const END_TEXT_CHARACTER = 7
-const END_TEXT_HEIGHT = 16
-
 // The measured box of a node, in diagram coordinates. Null until the node has been measured.
 export function rectOf(node: InternalNode): Rect | null {
   const { width, height } = node.measured
@@ -40,7 +38,7 @@ export function rectOf(node: InternalNode): Rect | null {
 
 // The spread holds the side and place worked out for an end that was not placed by hand: level with the other end, or apart from other lines.
 // The line is the relationship as this diagram draws it, and the diagram it is in.
-type EdgeData = { diagramId: string; line: DrawnLine; fromAnchor: Anchor | null; toAnchor: Anchor | null; spread?: { from?: Anchor; to?: Anchor } }
+type EdgeData = { diagramId: string; line: DrawnLine; fromAnchor: Anchor | null; toAnchor: Anchor | null; spread?: { from?: Anchor; to?: Anchor }; labelPlace?: Point }
 
 // The shape at one end of a line. It is drawn in the colour of the line, and it grows with the line's width. The line
 // stops partway into it, so a thick line never shows beside the narrow tip. The reach is how far the line stopped short.
@@ -63,7 +61,7 @@ export default function AnchoredEdge({ id, source, target, data, selected: picke
   const [dragged, setDragged] = useState<Drag | null>(null) // What the handle has changed while it is dragged.
   const fromNode = useInternalNode(source)
   const toNode = useInternalNode(target)
-  const { spread, diagramId, line: relationship, ...kept } = data as EdgeData
+  const { spread, labelPlace, diagramId, line: relationship, ...kept } = data as EdgeData
   if (!relationship || !fromNode || !toNode) return null
 
   const from = rectOf(fromNode)
@@ -135,28 +133,20 @@ export default function AnchoredEdge({ id, source, target, data, selected: picke
 
   // The role and the multiplicity at each end are a little way along the line from it, on either side of it: the multiplicity on one
   // side, and the role on the other. Each text is placed by its edge, so it clears the end shape and the line, whatever its length.
-  const endTexts: { key: string; text: string; x: number; y: number }[] = []
-  const addEndTexts = (at: Point, towards: Point, name: 'start' | 'end', shape: LineEnd, multiplicity?: string, role?: string) => {
-    const length = Math.hypot(towards.x - at.x, towards.y - at.y) || 1
-    const d = { x: (towards.x - at.x) / length, y: (towards.y - at.y) / length }
-    const place = (key: string, text: string, side: 1 | -1) => {
-      const half = { x: text.length * END_TEXT_CHARACTER / 2 + 4, y: END_TEXT_HEIGHT / 2 }
-      const along = (shape === 'none' ? 0 : size) + END_TEXT_GAP + Math.abs(d.x) * half.x + Math.abs(d.y) * half.y
-      const aside = END_TEXT_GAP + Math.abs(d.y) * half.x + Math.abs(d.x) * half.y
-      endTexts.push({ key: `${name}-${key}`, text, x: at.x + d.x * along - d.y * aside * side, y: at.y + d.y * along + d.x * aside * side })
-    }
-    if (multiplicity) place('multiplicity', multiplicity, 1)
-    if (role) place('role', role, -1)
-  }
-  addEndTexts(start, corners[0] ?? end, 'start', look.start, relationship.fromMultiplicity, relationship.fromRole)
-  addEndTexts(end, corners[corners.length - 1] ?? start, 'end', look.end, relationship.toMultiplicity, relationship.toRole)
+  const endTexts = [
+    ...endTextPlaces(start, corners[0] ?? end, look.start === 'none' ? 0 : size, relationship.fromMultiplicity, relationship.fromRole).map((t) => ({ ...t, key: `start-${t.key}` })),
+    ...endTextPlaces(end, corners[corners.length - 1] ?? start, look.end === 'none' ? 0 : size, relationship.toMultiplicity, relationship.toRole).map((t) => ({ ...t, key: `end-${t.key}` })),
+  ]
   // The line stops halfway into a filled or hollow shape, where the shape is wider than the line. An open arrow has
   // no inside, so its line goes to the tip.
   const reaches = (shape: LineEnd) => (shape === 'none' || shape === 'open' ? 0 : size / 2)
   const trimmed = trimEnds([start, ...corners, end], reaches(look.start), reaches(look.end))
   // The name of a loop is beside the line, clear of the numbers at its ends. The name of any other line is on its middle.
   const labelText = relationship.label || LINE_LABELS[relationship.type] || ''
-  const named = loop ? loopLabelPlace(loop, from, endTexts, { x: (labelText.length * END_TEXT_CHARACTER) / 2 + 4, y: END_TEXT_HEIGHT / 2 }) : { x: middleX, y: middleY }
+  const named = loop ? loopLabelPlace(loop, from, endTexts, { x: labelSize(labelText).width / 2, y: labelSize(labelText).height / 2 }) : (!moving && !dragged && labelPlace) || { x: middleX, y: middleY }
+  // A name that was put somewhere stays that share of the way along the line, however the line runs now.
+  const route = [start, ...corners, end]
+  const nameAt = !loop && relationship.labelAt !== undefined ? alongRoute(route, clearShare(route, relationship.labelAt, labelSize(labelText, relationship.labelWidth))) : named
   const startId = `${id}-start`
   const endId = `${id}-end`
 
@@ -176,11 +166,13 @@ export default function AnchoredEdge({ id, source, target, data, selected: picke
       />
       {(relationship.label || LINE_LABELS[relationship.type] || endTexts.length > 0) && (
         <EdgeLabelRenderer>
-          {(relationship.label || LINE_LABELS[relationship.type]) && (
+          {labelText && (loop ? (
             <div className="line-label nodrag nopan" style={{ transform: `translate(-50%, -50%) translate(${named.x}px, ${named.y}px)` }}>
-              {relationship.label || LINE_LABELS[relationship.type]}
+              {wrapLabel(labelText)}
             </div>
-          )}
+          ) : (
+            <LineLabel diagramId={diagramId} id={id} text={labelText} at={nameAt} route={route} width={relationship.labelWidth} placed={relationship.labelAt !== undefined} selected={!!selected} />
+          ))}
           {endTexts.map((t) => (
             <div key={t.key} className="line-label line-end-text nodrag nopan" data-end={t.key} style={{ transform: `translate(-50%, -50%) translate(${t.x}px, ${t.y}px)` }}>
               {t.text}

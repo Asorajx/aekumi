@@ -121,6 +121,9 @@ export const LineLook = z.object({
   elbowAt: z.number().min(0).max(1).optional(),
   // How far out the outer part of a line is when both its ends are on the same side, beyond the end that is further out.
   elbowOut: z.number().min(0).optional(),
+  // Where the name on the line was put, as a share of the way along it, and how wide it was made.
+  labelAt: z.number().min(0).max(1).optional(),
+  labelWidth: z.number().min(40).max(400).optional(),
 })
 export const DiagramLine = LineLook.extend({ diagramId: z.string(), relationshipId: z.string() })
 

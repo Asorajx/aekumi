@@ -346,14 +346,42 @@ html:not(.ctrl-held) .react-flow__node[data-self-refused] .anchor.connectingto:n
 }
 
 /* What a kind of line is called, written on the line, such as include. */
+/* The strips at the sides of a picked line's name, which are dragged to change its width. */
+.line-name-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--space-2);
+  cursor: ew-resize;
+  border-inline: 1px solid var(--accent);
+}
+
+.line-name-handle.left {
+  left: calc(-1 * var(--space-1));
+}
+
+.line-name-handle.right {
+  right: calc(-1 * var(--space-1));
+}
+
 .line-label {
   position: absolute;
+  width: max-content;
+  text-align: center;
+  white-space: pre;
   z-index: 8;
   padding: 0 var(--space-1);
   background: var(--surface);
   color: var(--text-muted);
   font-size: var(--text-xs);
   pointer-events: none;
+}
+
+/* The name of a line takes the pointer, so it can be dragged, also over the strips that bend the line. The texts at the ends do not. */
+.line-name {
+  z-index: 9;
+  cursor: move;
+  pointer-events: all;
 }
 
 /* The handle on each end of a selected line, to join the line to another class. The circle is small, and the area

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { directionOf, estimateBox, planArrange, releaseEnds } from '../../../shared/arrange'
 import type { ArrangeBox, ArrangeLink, Placed } from '../../../shared/arrange'
+import { labelSize } from '../../../shared/layout'
 import type { Element, ElementType } from '../../../shared/schema'
 
 
@@ -354,5 +355,19 @@ describe('estimateBox', () => {
     expect(estimateBox(note('one line\ntwo\nthree')).height).toBeGreaterThan(estimateBox(note('one')).height)
     expect(estimateBox(note('x'.repeat(200))).height).toBeGreaterThan(estimateBox(note('x')).height)
     expect(estimateBox(make('system_boundary'))).toEqual({ width: 380, height: 260 })
+  })
+})
+
+
+/* =========================
+   Room for the names on lines
+   ========================= */
+
+describe('planArrange, lines with names', () => {
+  it('leaves room between two boxes for the name of the line between them', () => {
+    const boxes = [box('a', 'component', 0, 0), box('b', 'component', 400, 0)]
+    const label = 'changes the saved packs on this computer'
+    const plan = planArrange('architecture', boxes, [{ ...link('a', 'b', 'uses'), label }])!
+    expect(at(plan, 'b').x - (at(plan, 'a').x + 160)).toBeGreaterThanOrEqual(labelSize(label).width)
   })
 })

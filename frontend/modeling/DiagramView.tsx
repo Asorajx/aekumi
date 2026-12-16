@@ -12,6 +12,7 @@ import { WIRE, WIRE_CATEGORIES, WIRE_KINDS } from '../../shared/wireKinds'
 import { WIRE_PATTERNS } from '../../shared/wirePatterns'
 import type { Guides } from '../../shared/wireframe'
 import type { Alignment, Box, Move } from '../../shared/align'
+import { labelSize } from '../../shared/layout'
 import type { Direction } from '../../shared/layout'
 import { allowedRelationshipTypes, canPlaceInDiagram } from '../../shared/relationshipRules'
 import { ARCH_TYPES, isOwned, STEREOTYPES, USE_CASE_TYPES } from '../../shared/schema'
@@ -32,7 +33,7 @@ import { useArrangeDirection, useGrid, useSnap } from '../core/viewSettings'
 import { anchorAt, anchorFromHandle } from './anchors'
 import { planEnds } from './planEnds'
 import type { Label } from './planEnds'
-import { keepEnds } from './keepEnds'
+import { keepEnds, routeBetween } from './keepEnds'
 import AnchoredEdge, { rectOf } from './AnchoredEdge'
 import ConnectionLine from './ConnectionLine'
 import { ConnectingContext } from './connecting'
@@ -60,7 +61,10 @@ import type { PresentPart } from '../../shared/wirePresent'
 import { useViewCommands } from './viewCommands'
 import useStayPut from './useStayPut'
 import type { ViewProps } from './diagramViews'
+import { lineOf } from './lineStyle'
 import type { DrawnLine } from './lineStyle'
+import { endTextPlaces, endTextSize, placeLabels } from './labelPlace'
+import { LINE_LABELS } from './lineEnds'
 import { isInView } from './view'
 import { nextBox } from './tabOrder'
 import type { Rect } from './anchors'
@@ -245,6 +249,14 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
     // The ends that are not placed by hand are worked out for the boxes as they are now, so lines straighten while a box is dragged.
     const measured = Object.fromEntries([...boxes].filter(([, b]) => b.width > 0 && b.height > 0))
     const frames = new Set(nodes.filter((n) => elements[n.id]?.type === 'system_boundary').map((n) => n.id))
+    // The name of an actor hangs under it, about as wide as its letters, and lines keep clear of it.
+    const names = nodes.flatMap((n): Label[] => {
+      const box = measured[n.id]
+      const el = elements[n.id]
+      if (!box || el?.type !== 'actor') return []
+      const width = Math.max(box.width, el.name.length * 7.5 + 8)
+      return [{ owner: n.id, rect: { x: box.x + box.width / 2 - width / 2, y: box.y + box.height, width, height: 24 } }]
+    })
     const spread = planEnds(
       shown
         .filter((r) => r.from !== r.to && measured[r.from] && measured[r.to])
@@ -255,15 +267,35 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
       measured,
       frames,
       new Set(dragStarts.current.keys()),
-      // The name of an actor hangs under it, about as wide as its letters, and lines keep clear of it.
-      nodes.flatMap((n): Label[] => {
-        const box = measured[n.id]
-        const el = elements[n.id]
-        if (!box || el?.type !== 'actor') return []
-        const width = Math.max(box.width, el.name.length * 7.5 + 8)
-        return [{ owner: n.id, rect: { x: box.x + box.width / 2 - width / 2, y: box.y + box.height, width, height: 24 } }]
-      }),
+      names,
     )
+    // The names on the lines are placed together, along the routes the lines take, clear of boxes and of each other.
+    const named = shown.flatMap((r) => {
+      const text = r.label || LINE_LABELS[r.type]
+      const from = measured[r.from]
+      const to = measured[r.to]
+      if (!text || r.from === r.to || !from || !to) return []
+      const fromAnchor = r.fromAnchor ?? r.drawnFrom ?? spread[r.id]?.from ?? null
+      const toAnchor = r.toAnchor ?? r.drawnTo ?? spread[r.id]?.to ?? null
+      return [{ id: r.id, size: labelSize(text, r.labelWidth), at: r.labelAt, route: routeBetween(from, to, fromAnchor, toAnchor, lineOf(r).elbow, r.elbowAt, r.elbowOut) }]
+    })
+    const covered = [...Object.entries(measured).filter(([id]) => !frames.has(id)).map(([, b]) => b), ...names.map((n) => n.rect)]
+    // The numbers and roles at the ends are kept clear of too.
+    for (const r of shown) {
+      const route = named.find((n) => n.id === r.id)?.route
+      if (!route) continue
+      const look = lineOf(r)
+      const size = 10 + look.width * 2
+      const texts = [
+        ...endTextPlaces(route[0], route[1], look.start === 'none' ? 0 : size, r.fromMultiplicity, r.fromRole),
+        ...endTextPlaces(route[route.length - 1], route[route.length - 2], look.end === 'none' ? 0 : size, r.toMultiplicity, r.toRole),
+      ]
+      for (const t of texts) {
+        const { width, height } = endTextSize(t.text)
+        covered.push({ x: t.x - width / 2, y: t.y - height / 2, width, height })
+      }
+    }
+    const labelPlaces = placeLabels(named, covered)
     setEdges((previous) =>
       shown.map((r) => ({
         id: r.id,
@@ -271,7 +303,7 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
         target: r.to,
         type: 'anchored',
         selected: previous.find((e) => e.id === r.id)?.selected,
-        data: { diagramId, line: r, fromAnchor: r.fromAnchor ?? r.drawnFrom ?? null, toAnchor: r.toAnchor ?? r.drawnTo ?? null, spread: spread[r.id] },
+        data: { diagramId, line: r, fromAnchor: r.fromAnchor ?? r.drawnFrom ?? null, toAnchor: r.toAnchor ?? r.drawnTo ?? null, spread: spread[r.id], labelPlace: labelPlaces[r.id] },
       })),
     )
   }, [nodes, relationships, lines, elements, setEdges])

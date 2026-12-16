@@ -2812,6 +2812,13 @@ section('canvas', [], async () => {
     assert.equal(await lineText('end-multiplicity'), '0..*')
     assert.equal(await lineText('start-role'), 'buyer')
     assert.equal(await lineText('end-role'), 'order')
+    await eventually(() => page.evaluate(() => {
+      const name = document.querySelector('.line-label:not(.line-end-text)').getBoundingClientRect()
+      return [...document.querySelectorAll('.line-end-text')].every((e) => {
+        const b = e.getBoundingClientRect()
+        return name.right <= b.left || b.right <= name.left || name.bottom <= b.top || b.bottom <= name.top
+      })
+    }), 'the label should cover no text at the ends')
     await panel.getByLabel('Dashed').check()
     await eventually(async () => ((await page.locator('.react-flow__edge-path').first().evaluate((el) => el.style.strokeDasharray)) ?? '') !== '', 'Dashed should make the line dashed')
     await panel.getByLabel('Dashed').uncheck()
@@ -3838,6 +3845,73 @@ section('arrange', [], async () => {
     await arrangeButton.click()
     await eventually(async () => (await placeOf('Web'))[0] < (await placeOf('Store'))[0], 'what uses something should be to the left of it')
     await noOverlap('architecture diagram')
+    await page.locator('.react-flow__edge').focus()
+    await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: 'Right panels', exact: true }).click()
+    await page.getByLabel('Label', { exact: true }).fill('changes the saved packs on this computer')
+    await clearPick()
+    await arrangeButton.click()
+    await eventually(() => page.evaluate(() => {
+      const name = document.querySelector('.line-label')?.getBoundingClientRect()
+      return !!name && [...document.querySelectorAll('.react-flow__node')].every((node) => {
+        const b = node.getBoundingClientRect()
+        return name.right <= b.left || b.right <= name.left || name.bottom <= b.top || b.bottom <= name.top
+      })
+    }), 'arranging should leave room for the label of a line')
+
+    // The label slides along its line, is made wider by its side, and goes back by a double-click. What shows while dragging is what is kept.
+    const lineName = page.locator('.line-name')
+    const nameBox = async () => Object.fromEntries(Object.entries(await lineName.boundingBox()).map(([key, value]) => [key, Math.round(value)]))
+    const pull = async (target, dx, dy, finish = () => page.mouse.up()) => {
+      const from = await centre(target)
+      await page.mouse.move(from.x, from.y)
+      await page.mouse.down()
+      await page.mouse.move(from.x + dx, from.y + dy, { steps: 8 })
+      await page.waitForTimeout(100)
+      const shown = await nameBox()
+      await finish()
+      await page.mouse.up()
+      await page.waitForTimeout(300)
+      return { shown, kept: await nameBox() }
+    }
+    await page.waitForTimeout(300)
+    const first = await nameBox()
+    const slid = await pull(lineName, 30, 25)
+    assert.deepEqual(slid.kept, slid.shown, 'the label should stay where it was shown while dragged')
+    assert.ok(slid.kept.x > first.x, 'the label should move along the line')
+    assert.equal(slid.kept.y, first.y, 'the label should stay on the line')
+    const boxIs = async (box, message) => eventually(async () => JSON.stringify(await nameBox()) === JSON.stringify(box), message)
+    await menuClick('undo')
+    await boxIs(first, 'Undo should put the label back where it was')
+    await menuClick('redo')
+    await boxIs(slid.kept, 'Redo should move the label again')
+    const escaped = await pull(lineName, -40, 0, () => page.keyboard.press('Escape'))
+    assert.notDeepEqual(escaped.shown, slid.kept, 'a picked line should still let its label be dragged')
+    assert.deepEqual(escaped.kept, slid.kept, 'Escape should leave the label where it was')
+    const narrowed = await pull(page.locator('.line-name-handle.right'), -20, 0)
+    assert.deepEqual(narrowed.kept, narrowed.shown, 'the label should keep the width shown while dragged')
+    assert.ok(narrowed.kept.width < slid.kept.width, 'dragging a side inwards should make the label narrower')
+    // Dragged past the end of its line, it stops short of what is there.
+    await pull(lineName, 600, 0)
+    assert.equal(await page.evaluate(() => {
+      const name = document.querySelector('.line-name').getBoundingClientRect()
+      return [...document.querySelectorAll('.line-end-handle')].filter((e) => {
+        const b = e.getBoundingClientRect()
+        return !(name.right <= b.left || b.right <= name.left || name.bottom <= b.top || b.bottom <= name.top)
+      }).length
+    }), 0, 'the label should cover neither end of its line')
+    // Edits to one line within a second are one undo step, so the next one waits.
+    await page.waitForTimeout(1100)
+    const atEnd = await nameBox()
+    const widened = await pull(page.locator('.line-name-handle.left'), -50, 0)
+    assert.deepEqual(widened.kept, widened.shown, 'a label by an end should not move when let go after being made wider')
+    await menuClick('undo')
+    await boxIs(atEnd, 'Undo should put the width back')
+    const crushed = await pull(page.locator('.line-name-handle.right'), -300, 0)
+    assert.ok(crushed.kept.width <= atEnd.width, 'a side dragged past the middle should leave the label at its narrowest')
+    await lineName.dblclick()
+    await eventually(async () => JSON.stringify(await nameBox()) === JSON.stringify(first), 'a double-click should put the label back')
+    await page.getByRole('button', { name: 'Right panels', exact: true }).click()
 
     // A use case diagram: the actor goes on the left, and the boundary is made to fit the use case that is in it, with room round it.
     await addDiagramFromMenu('Use case diagram')

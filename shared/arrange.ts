@@ -1,6 +1,6 @@
 import { onGrid, STEP } from './grid'
 import { formatAttribute, formatOperation } from './memberText'
-import { BOX_GAP, layoutBoxes } from './layout'
+import { BOX_GAP, labelSize, layoutBoxes } from './layout'
 import type { Direction, LayoutBox, LayoutEdge } from './layout'
 import { WIRE } from './wireKinds'
 import type { DiagramType, Element, ElementType, LineLook, RelationshipType } from './schema'
@@ -17,7 +17,7 @@ import type { DiagramType, Element, ElementType, LineLook, RelationshipType } fr
 // have no lines, so they go in rows below the rest. The group keeps its top left corner.
 
 export type ArrangeBox = { id: string; type: ElementType; x: number; y: number; width: number; height: number }
-export type ArrangeLink = { from: string; to: string; type: RelationshipType }
+export type ArrangeLink = { from: string; to: string; type: RelationshipType; label?: string }
 // A place, and for a boundary the size it now needs. A box with no size here keeps the one it has.
 export type Placed = { id: string; x: number; y: number; width?: number; height?: number }
 
@@ -35,7 +35,10 @@ const up = (value: number) => Math.ceil(value / STEP) * STEP
 const finite = (b: ArrangeBox) => [b.x, b.y, b.width, b.height].every(Number.isFinite)
 
 // The line as an edge for the layout. What is inherited or realised comes first.
-const edgeOf = (l: ArrangeLink): LayoutEdge => (PARENT_FIRST.includes(l.type) ? { from: l.to, to: l.from } : { from: l.from, to: l.to })
+const edgeOf = (l: ArrangeLink): LayoutEdge => ({
+  ...(PARENT_FIRST.includes(l.type) ? { from: l.to, to: l.from } : { from: l.from, to: l.to }),
+  ...(l.label ? { label: labelSize(l.label) } : {}),
+})
 
 const sized = (b: ArrangeBox): LayoutBox => ({ id: b.id, width: b.width, height: b.height })
 

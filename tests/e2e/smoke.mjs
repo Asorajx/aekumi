@@ -3791,7 +3791,12 @@ section('arrange', [], async () => {
     assert.deepEqual(await placeOf('Delta'), before.delta, 'a class that is not picked should not move')
     const [ax, ay] = await placeOf('Alpha')
     const [bx, by] = await placeOf('Beta')
-    assert.deepEqual({ x: Math.min(ax, bx), y: Math.min(ay, by) }, cornerBefore, 'the picked classes should keep their top left corner')
+    // The picked classes keep their top left corner, unless that leaves them nearer than 40 to a class that is not picked, and then they move as one.
+    const areaOf = async (name) => nodeOf(name).evaluate((e) => ({ x: Number(e.style.transform.match(/-?[\d.]+/g)[0]), y: Number(e.style.transform.match(/-?[\d.]+/g)[1]), width: e.offsetWidth, height: e.offsetHeight }))
+    const room = (a, b) => Math.max(a.x - (b.x + b.width), b.x - (a.x + a.width), a.y - (b.y + b.height), b.y - (a.y + a.height))
+    for (const picked of ['Alpha', 'Beta']) for (const other of ['Gamma', 'Delta']) assert.ok(room(await areaOf(picked), await areaOf(other)) >= 40, `${picked} should be at least 40 from ${other}`)
+    const moved = { x: Math.min(ax, bx) - cornerBefore.x, y: Math.min(ay, by) - cornerBefore.y }
+    assert.ok(moved.x % 10 === 0 && moved.y % 10 === 0, 'the group should move by whole steps')
     await undoOnce()
     await eventually(async () => JSON.stringify(await placeOf('Alpha')) === JSON.stringify(before.alpha), 'Undo should put the picked classes back')
 

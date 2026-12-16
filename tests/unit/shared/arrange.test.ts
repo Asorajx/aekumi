@@ -25,9 +25,23 @@ const inside = (inner: Rect, outer: Rect) =>
   inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height
 
 
+// How far apart two boxes are along the axis where they are furthest apart. It is negative when they overlap.
+const clearance = (a: Rect, b: Rect) => Math.max(a.x - (b.x + b.width), b.x - (a.x + a.width), a.y - (b.y + b.height), b.y - (a.y + a.height))
+
+
 /* =========================
    Every kind of diagram
    ========================= */
+
+describe('planArrange, room between the boxes that are picked', () => {
+  const classes = [box('a', 'class'), box('b', 'class'), box('c', 'class'), box('d', 'class'), box('e', 'class'), box('f', 'class'), ...Array.from({ length: 5 }, (_, i) => box(`l${i}`, 'class', i * 10, 0))]
+  const classLinks = [link('a', 'b', 'association'), link('a', 'c', 'association'), link('b', 'd', 'association'), link('c', 'd', 'association'), link('d', 'e', 'association'), link('a', 'f', 'association')]
+
+  it.each(['LR', 'TB'] as const)('leaves at least 40 units between every two boxes, reading %s', (direction) => {
+    const plan = planArrange('class', classes, classLinks, direction)!
+    classes.forEach((one, i) => classes.slice(i + 1).forEach((two) => expect(clearance(sizeOf(classes, plan, one.id), sizeOf(classes, plan, two.id))).toBeGreaterThanOrEqual(40)))
+  })
+})
 
 describe('planArrange, boxes with no lines', () => {
   const loose = (n: number) => Array.from({ length: n }, (_, i) => box(`l${i}`, 'class', i * 10, 0))
@@ -312,6 +326,22 @@ describe('planArrange, with boxes that were not picked', () => {
     expect(at(plan, 'b').y - at(plain, 'b').y).toBe(dy)
     expect(Math.abs(dx) % 10).toBe(0)
     expect(Math.abs(dy) % 10).toBe(0)
+  })
+
+  it('keeps at least 40 units from a box that was not picked, and not only off it', () => {
+    const plain = planArrange('class', picked, links)!
+    const a = sizeOf(picked, plain, 'a')
+    // A box 20 units under a, which is not over it but is too near.
+    const near = box('x', 'class', a.x, a.y + a.height + 20)
+    const plan = planArrange('class', picked, links, 'LR', [near])!
+    for (const b of picked) expect(clearance(sizeOf(picked, plan, b.id), near)).toBeGreaterThanOrEqual(40)
+  })
+
+  it('does not move a box that was not picked, and leaves the group alone when it is 40 away or more', () => {
+    const plain = planArrange('class', picked, links)!
+    const a = sizeOf(picked, plain, 'a')
+    const apart = box('x', 'class', a.x, a.y + a.height + 40)
+    expect(planArrange('class', picked, links, 'LR', [apart])).toEqual(plain)
   })
 
   it('does not move the group when nothing is in the way', () => {

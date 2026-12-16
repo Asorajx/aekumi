@@ -132,7 +132,7 @@ export const directionOf = (value: string | null): Direction => (value === 'TB' 
 
 // Where each box goes, or nothing at all when it cannot be worked out, so the diagram is left as it is. Fewer than two boxes have nothing to
 // arrange. Only the boxes given are looked at, and only the lines between them. A use case diagram always reads from the left.
-// The boxes in `others` were not picked. They stay where they are, and the group moves as one, by whole steps, to where it covers none of them.
+// The boxes in `others` were not picked. They stay where they are, and the group moves as one, by whole steps, to where it is the usual gap from each.
 export function planArrange(diagram: DiagramType, boxes: ArrangeBox[], links: ArrangeLink[], direction: Direction = 'LR', others: ArrangeBox[] = []): Placed[] | null {
   if (boxes.length < 2) return []
   if (!boxes.every(finite)) return null
@@ -176,11 +176,12 @@ export function planArrange(diagram: DiagramType, boxes: ArrangeBox[], links: Ar
 type Area = { x: number; y: number; width: number; height: number }
 const overlap = (a: Area, b: Area) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 
-// The smallest move of a group, in whole steps, that leaves none of its boxes over one of the others. A boundary is a frame that boxes sit
-// inside, so it is not in the way. Sides to move to are tried one or two at a time, nearest first.
+// The smallest move of a group, in whole steps, that leaves none of its boxes within the usual gap of one of the others, which is the least room
+// there should be between boxes. A boundary is a frame that boxes sit inside, so it is not in the way. Sides to move to are tried one or two at a
+// time, nearest first.
 function clearOf(group: Area[], others: ArrangeBox[]): { dx: number; dy: number } {
   const blocks = others.filter((o) => o.type !== 'system_boundary' && finite(o))
-  const hits = (dx: number, dy: number) => group.some((g) => blocks.some((o) => overlap({ ...g, x: g.x + dx, y: g.y + dy }, o)))
+  const hits = (dx: number, dy: number) => group.some((g) => blocks.some((o) => overlap({ x: g.x + dx - BOX_GAP, y: g.y + dy - BOX_GAP, width: g.width + BOX_GAP * 2, height: g.height + BOX_GAP * 2 }, o)))
   if (!hits(0, 0)) return { dx: 0, dy: 0 }
   const left = Math.min(...group.map((g) => g.x))
   const right = Math.max(...group.map((g) => g.x + g.width))

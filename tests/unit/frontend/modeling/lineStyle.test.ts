@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lineOf } from '../../../../frontend/modeling/lineStyle'
+import { drawnLine, lineOf } from '../../../../frontend/modeling/lineStyle'
 
 
 /* =========================
@@ -45,5 +45,30 @@ describe('lineOf', () => {
   it('can be drawn thinner than the usual width, but never thinner than 0.5', () => {
     expect(lineOf(line('association', { width: 0.5 })).width).toBe(0.5)
     expect(lineOf(line('association', { width: 0.1 })).width).toBe(0.5)
+  })
+})
+
+
+/* =========================
+   How a diagram draws a line
+   ========================= */
+
+const relationship = { id: 'r', type: 'association', from: 'a', to: 'b' } as const
+
+describe('drawnLine', () => {
+  it('draws lines straight on a use case diagram until the line is changed', () => {
+    expect(lineOf(drawnLine('usecase', relationship, undefined)).elbow).toBe(false)
+  })
+
+  it('keeps a line that was set to bend at right angles on a use case diagram', () => {
+    expect(lineOf(drawnLine('usecase', relationship, { elbow: true })).elbow).toBe(true)
+  })
+
+  it('keeps a line that was set to straight on a use case diagram', () => {
+    expect(lineOf(drawnLine('usecase', relationship, { elbow: false })).elbow).toBe(false)
+  })
+
+  it('still bends lines at right angles on other diagrams', () => {
+    for (const type of ['class', 'architecture'] as const) expect(lineOf(drawnLine(type, relationship, undefined)).elbow).toBe(true)
   })
 })

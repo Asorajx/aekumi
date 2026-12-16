@@ -19,7 +19,7 @@ import { diagramsWith, tasksWith } from '../core/usage'
 import { formatOperation } from './attributeText'
 import { KIND_LABELS } from './lineEnds'
 import { lineOf } from './lineStyle'
-import type { DrawnLine } from './lineStyle'
+import { drawnLine, type DrawnLine } from './lineStyle'
 import { TYPE_LABELS, USE_CASE_LABELS } from './nodes'
 import StatLine from './StatLine'
 import { labelOf } from './sequence'
@@ -327,12 +327,12 @@ function ElementSection({ id, ...use }: UseProps & { id: string }) {
    ========================= */
 
 function RelationshipSection({ id, diagramId }: { id: string; diagramId: string }) {
-  const { relationships, elements, lines } = useModel()
+  const { relationships, elements, lines, diagrams } = useModel()
   const relationship = relationships[id]
   if (!relationship) return null
   const from = elements[relationship.from]
   const to = elements[relationship.to]
-  const drawn: DrawnLine = { ...relationship, ...lines[lineKey(diagramId, id)] }
+  const drawn: DrawnLine = drawnLine(diagrams[diagramId].type, relationship, lines[lineKey(diagramId, id)])
   const look = lineOf(drawn)
   const same = relationship.from === relationship.to
   const kinds = allowedRelationshipTypes(from.type, to.type, same)

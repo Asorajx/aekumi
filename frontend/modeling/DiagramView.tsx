@@ -64,7 +64,7 @@ import { useViewCommands } from './viewCommands'
 import useStayPut from './useStayPut'
 import type { ViewProps } from './diagramViews'
 import { lineOf } from './lineStyle'
-import type { DrawnLine } from './lineStyle'
+import { drawnLine, type DrawnLine } from './lineStyle'
 import { endTextPlaces, endTextSize, placeLabels } from './labelPlace'
 import { LINE_LABELS } from './lineEnds'
 import { isInView } from './view'
@@ -97,7 +97,7 @@ const FAR_ENOUGH = 40
 function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShowElement }: ViewProps) {
   const { diagrams, elements, relationships, lines, tasks } = useModel()
   // A relationship as this diagram draws it: what it means, with how this diagram draws it.
-  const drawnAs = (r: Relationship): DrawnLine => ({ ...r, ...lines[lineKey(diagramId, r.id)] })
+  const drawnAs = (r: Relationship): DrawnLine => drawnLine(diagrams[diagramId].type, r, lines[lineKey(diagramId, r.id)])
   const diagram = diagrams[diagramId]
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([])
   // Where the boxes that are dragged were when the drag started.

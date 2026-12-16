@@ -991,6 +991,21 @@ section('usecase', [], async () => {
   assert.equal(await page.locator('.react-flow__edge').count(), 1)
   await assertSteppedDrag(nodeOf('New actor'), 'a use case diagram actor')
 
+  // Lines on a use case diagram are straight to begin with. Choosing Elbow bends them, and Undo and Redo go between the two.
+  {
+    const lineShape = () => page.locator('.react-flow__edge-path').first().getAttribute('d')
+    assert.ok(!/[HVQ]/.test((await lineShape()) ?? ''), 'a use case line should be straight to begin with')
+    await page.locator('.react-flow__edge-path').first().click({ force: true })
+    await page.getByRole('button', { name: 'Elbow', exact: true }).click()
+    await eventually(async () => /[HVQ]/.test((await lineShape()) ?? ''), 'Elbow should bend the line')
+    await page.getByRole('button', { name: 'Undo', exact: true }).click()
+    await eventually(async () => !/[HVQ]/.test((await lineShape()) ?? ''), 'Undo should make the line straight again')
+    await page.getByRole('button', { name: 'Redo', exact: true }).click()
+    await eventually(async () => /[HVQ]/.test((await lineShape()) ?? ''), 'Redo should bend the line again')
+    await page.getByRole('button', { name: 'Undo', exact: true }).click()
+    await eventually(async () => !/[HVQ]/.test((await lineShape()) ?? ''))
+  }
+
   // An actor is 54 by 64 and is resized with its shape kept: the figure grows with the box and the name stays under it at its own size. Undo and Redo
   // bring back the size, and it is kept in the file.
   {

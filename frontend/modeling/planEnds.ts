@@ -28,6 +28,8 @@ const CLOSE = 4
 const TOGETHER = 12
 // Other places for the bend of an elbow line, along from its start, and other distances for its outer part.
 const BENDS = [0.35, 0.65, 0.2, 0.8]
+// What a crossing costs a straight line that is looking for a way round a box. It costs as much as a box in the way.
+const CROSSING = 1000
 const OUTS = [OUTER * 2, OUTER * 3]
 // Other places along a side for an end, tried when the bend cannot be moved to keep a line off another.
 const SLIDES = [0.25, 0.75, 0.35, 0.65]
@@ -126,6 +128,18 @@ function overlapOf(p: Point, q: Point, r: Point, s: Point): number {
       ? Math.max(0, Math.min(Math.max(p[axis], q[axis]), Math.max(r[axis], s[axis])) - Math.max(Math.min(p[axis], q[axis]), Math.min(r[axis], s[axis])))
       : 0
   return run('x', 'y') + run('y', 'x')
+}
+
+// How many times two routes cross. Routes that only meet at an end do not.
+export function timesCrossing(a: Point[], b: Point[]): number {
+  const turn = (p: Point, q: Point, r: Point) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x))
+  let count = 0
+  for (let i = 1; i < a.length; i++) {
+    for (let j = 1; j < b.length; j++) {
+      if (turn(a[i - 1], a[i], b[j - 1]) * turn(a[i - 1], a[i], b[j]) < 0 && turn(b[j - 1], b[j], a[i - 1]) * turn(b[j - 1], b[j], a[i]) < 0) count++
+    }
+  }
+  return count
 }
 
 // How much of two routes lie on each other.
@@ -420,13 +434,15 @@ export function planEnds(lines: PlanLine[], boxes: Record<string, Rect>, frames:
   // A line that is left going through a box, after the ends were spread, tries every side of both boxes and keeps the way with the fewest boxes in
   // its path, then the fewest bends. Ends that were fixed stay, and so does a line that was moved by hand.
   for (const l of lines) {
-    if (!free(l) || l.plain) continue
-    const route = (a: Anchor | null, b: Anchor | null) => routeBetween(l.from, l.to, a, b, true, l.at, l.out)
+    if (!free(l)) continue
+    const route = (a: Anchor | null, b: Anchor | null) => routeBetween(l.from, l.to, a, b, !l.plain, l.at, l.out)
     const nowFrom = plan[l.id]?.from ?? l.fromAnchor ?? null
     const nowTo = plan[l.id]?.to ?? l.toAnchor ?? null
     const first = route(nowFrom, nowTo)
     if (hits(first, l) === 0) continue
-    const score = (points: Point[]) => hits(points, l) * 1000 + (points.length - 2) * 10
+    // A straight line also counts the lines it would cross, so it does not leave one box only to cross several lines.
+    const others = l.plain ? lines.filter((o) => o.id !== l.id && o.fromId !== o.toId).map((o) => routeBetween(o.from, o.to, plan[o.id]?.from ?? o.fromAnchor ?? null, plan[o.id]?.to ?? o.toAnchor ?? null, !o.plain, o.at, o.out)) : []
+    const score = (points: Point[]) => hits(points, l) * 1000 + (points.length - 2) * 10 + others.reduce((sum, o) => sum + timesCrossing(points, o) * CROSSING, 0)
     let best: { score: number; from: Anchor | null; to: Anchor | null; at?: number; out?: number } = { score: score(first), from: nowFrom, to: nowTo }
     const seen = new Map<string, number[]>()
     const tried: { a: Anchor; b: Anchor }[] = []
@@ -453,7 +469,7 @@ export function planEnds(lines: PlanLine[], boxes: Record<string, Rect>, frames:
       if (best.score < 1000) break
     }
     // Where every way still goes through a box, the bend is moved along, or the outer part of the line pushed further out, to find a gap between the boxes.
-    if (best.score >= 1000) {
+    if (best.score >= 1000 && !l.plain) {
       const places: { at?: number; out?: number }[] = [...BENDS.map((at) => ({ at })), ...OUTS.map((out) => ({ out }))]
       for (const { a, b } of [{ a: nowFrom, b: nowTo }, ...tried]) {
         if (!a || !b) continue

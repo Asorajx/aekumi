@@ -37,6 +37,10 @@ const CEILING = {
   distributedSome: { ...NONE, labelOnBend: 1, shareAnEnd: 1, runTogether: 0, crossings: 20 },
   // The picked boxes keep 40 units from the ones that are not, which moves them further and costs crossings.
   selectionArranged: { ...NONE, shareAnEnd: 0, runTogether: 0, crossings: 25 },
+  // Use case diagrams have straight lines, which cannot go round a box, so a few lines still pass through one.
+  useCaseOpened: { boxOnBox: 0, labelOnBox: 0, lineThroughBox: 1, crossings: 4, endsMeet: 0, endOnCorner: 0 },
+  useCaseArranged: { boxOnBox: 0, boxesClose: 0, labelOnBox: 0, lineThroughBox: 0, crossings: 2, endsMeet: 0, endOnCorner: 0 },
+  useCaseBigArranged: { boxOnBox: 0, boxesClose: 0, labelOnBox: 0, lineThroughBox: 4, crossings: 11, endsMeet: 0, endOnCorner: 0 },
   // A name has no room between two boxes that were put almost touching, so two names are left on a box.
   afterDrag: { ...NONE, labelOnBox: 2, shareAnEnd: 0, runTogether: 0, crossings: 22 },
 }
@@ -55,6 +59,25 @@ const LINKS = [
   [4, 7, 'sends receipts'], [6, 13, 'charges the card'], [5, 8, 'keeps the index'], [9, 4, 'reads orders'], [9, 5, 'looks up products'], [3, 10, 'saves accounts'],
   [4, 11, 'saves orders'], [5, 12, 'saves products'], [3, 7, 'sends a reset link'], [8, 12, 'reads'], [1, 9, 'opens reports'], [6, 11, 'marks as paid'],
 ]
+
+const PEOPLE = [['Customer', 0, 40], ['Clerk', 0, 300], ['Manager', 0, 560]]
+const CASES = [['Browse items', 300, 0], ['Place order', 300, 110], ['Pay', 300, 220], ['Track order', 300, 330], ['Return item', 300, 440], ['Check stock', 300, 550], ['Run report', 300, 660], ['Sign in', 620, 120], ['Print receipt', 620, 260], ['Refund', 620, 420]]
+const CASE_LINKS = [['Customer', 'Browse items', 'association', ''], ['Customer', 'Place order', 'association', ''], ['Customer', 'Track order', 'association', ''], ['Customer', 'Return item', 'association', ''], ['Clerk', 'Place order', 'association', ''], ['Clerk', 'Check stock', 'association', ''], ['Clerk', 'Refund', 'association', ''], ['Manager', 'Run report', 'association', ''], ['Manager', 'Check stock', 'association', ''], ['Place order', 'Sign in', 'include', 'include'], ['Place order', 'Pay', 'include', 'include'], ['Pay', 'Print receipt', 'extend', 'extend'], ['Return item', 'Refund', 'include', 'include'], ['Manager', 'Clerk', 'generalisation', '']]
+
+// A larger use case diagram, with the same lines every time.
+function bigUseCases() {
+  let seed = 7
+  const next = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296
+  const actors = Array.from({ length: 4 }, (_, i) => [`Actor ${i}`, 0, i * 160])
+  const cases = Array.from({ length: 15 }, (_, i) => [`Case ${i}`, 300 + (i % 3) * 260, Math.floor(i / 3) * 110])
+  const links = []
+  for (const [name] of cases) links.push([actors[Math.floor(next() * 4)][0], name, 'association', ''])
+  for (let i = 0; i < 4; i += 1) {
+    const [a, b] = [Math.floor(next() * 15), Math.floor(next() * 15)]
+    if (a !== b) links.push([cases[a][0], cases[b][0], i % 2 ? 'include' : 'extend', ''])
+  }
+  return { actors, cases, links }
+}
 
 function grid(prefix, count, columns) {
   const boxes = Array.from({ length: count }, (_, i) => ({ id: `${prefix}${i}`, type: 'component', name: `Part ${i}`, x: (i % columns) * 240, y: Math.floor(i / columns) * 160 }))
@@ -76,6 +99,7 @@ async function makeProject(file) {
   const small = { boxes: NAMES.map((name, i) => ({ id: `s${i}`, type: TYPES[i], name, x: PLACES[i][0], y: PLACES[i][1] })), links: LINKS.map(([a, b, label]) => [`s${a}`, `s${b}`, label]) }
   const medium = grid('m', 100, 10)
   const large = grid('l', 300, 20)
+  const big = bigUseCases()
   db.transaction(() => {
     db.prepare('DELETE FROM diagram').run()
     for (const set of [small, medium, large]) {
@@ -85,6 +109,13 @@ async function makeProject(file) {
     for (const [id, name, set] of [['small', 'Small', small], ['hand', 'Hand placed', small], ['medium', 'Medium', medium], ['large', 'Large', large]]) {
       diagram.run(id, 'architecture', name)
       for (const b of set.boxes) node.run(id, b.id, b.x, b.y, 160, 80)
+    }
+    for (const [id, name, people, cases, links] of [['cases', 'Use cases small', PEOPLE, CASES, CASE_LINKS], ['bigcases', 'Use cases big', big.actors, big.cases, big.links]]) {
+      diagram.run(id, 'usecase', name)
+      const key = (n) => `${id}-${n.replace(/ /g, '_')}`
+      for (const [n, x, y] of people) { element.run(key(n), 'actor', n, '{}'); node.run(id, key(n), x, y, 80, 100) }
+      for (const [n, x, y] of cases) { element.run(key(n), 'use_case', n, '{}'); node.run(id, key(n), x, y, 160, 80) }
+      links.forEach(([a, b, type, label], i) => { relationship.run(`${id}-${i}`, type, key(a), key(b), JSON.stringify(label ? { label } : {})); look.run(id, `${id}-${i}`, id === 'cases' && i === 0 ? JSON.stringify({ elbow: true }) : '{}') })
     }
     // Things a person set by hand, to see what Arrange keeps.
     look.run('hand', 's0-s2', JSON.stringify({ fromAnchor: { side: 'bottom', offset: 0.25 } }))
@@ -554,6 +585,52 @@ for (const [name, key, lines] of [['Small', 'boxes14', LINKS.length], ['Medium',
   await undo()
 }
 
+
+/* =========================
+   Use case diagrams
+   ========================= */
+
+for (const [name, id, links, ceilingKey] of [['Use cases small', 'cases', CASE_LINKS, 'useCaseArranged'], ['Use cases big', 'bigcases', bigUseCases().links, 'useCaseBigArranged']]) {
+  await open(name, links.length)
+  const useCaseDrawing = async () => {
+    const found = await drawing()
+    const byText = Object.fromEntries(links.map((l, i) => [l[3], `${id}-${i}`]))
+    return { ...found, labels: found.labels.map((l) => ({ ...l, line: byText[l.text] ?? '?' })) }
+  }
+  const places = async () => JSON.stringify((await useCaseDrawing()).boxes.map((b) => [b.id, Math.round(b.x), Math.round(b.y)]).sort())
+  await say(`${name}: as opened`)
+  const opened = await useCaseDrawing()
+  // The first line of the small diagram was set to bend at right angles by hand, and every other line is straight to begin with.
+  const straight = (d) => d.lines.filter((l) => l.id !== 'cases-0').every((l) => !/[HVQ]/.test(l.d))
+  results.facts[`${id}LinesStraight`] = straight(opened)
+  if (id === 'cases') results.counts.useCaseOpened = countProblems(opened)
+  const first = await places()
+  await say(`${name}: Arrange Diagram`)
+  await clear()
+  await page.getByRole('button', { name: 'Arrange Diagram', exact: true }).click()
+  await pause(900)
+  await page.keyboard.press('Control+1')
+  await pause(600)
+  const arranged = await useCaseDrawing()
+  results.counts[ceilingKey] = countProblems(arranged)
+  results.facts[`${id}LinesStraight`] &&= straight(arranged)
+  await shot(`${id}-arranged`)
+  const arrangedAt = await places()
+  await undo()
+  results.facts[`${id}ArrangeUndoRedo`] = (await places()) === first
+  await page.getByRole('button', { name: 'Redo', exact: true }).click()
+  await pause(500)
+  results.facts[`${id}ArrangeUndoRedo`] &&= (await places()) === arrangedAt
+  await say(`${name}: dragging one box`)
+  const target = (await useCaseDrawing()).boxes[1].id
+  const others = JSON.stringify((await useCaseDrawing()).boxes.filter((b) => b.id !== target).map((b) => [b.id, Math.round(b.x), Math.round(b.y)]).sort())
+  await drag(await grip(target), 90, -40)
+  results.facts[`${id}DragMovesOnlyThatBox`] = JSON.stringify((await useCaseDrawing()).boxes.filter((b) => b.id !== target).map((b) => [b.id, Math.round(b.x), Math.round(b.y)]).sort()) === others
+  results.facts[`${id}LinesStraight`] &&= straight(await useCaseDrawing())
+  await undo()
+  await undo()
+}
+
 await app.close()
 
 
@@ -564,9 +641,11 @@ await app.close()
 const db = new Database(file, { readonly: true })
 const db2 = new Database(file, { readonly: true })
 const looks = Object.fromEntries(db.prepare("SELECT relationship_id, properties FROM diagram_relationship WHERE diagram_id = 'hand'").all().map((r) => [r.relationship_id, JSON.parse(r.properties)]))
+const handElbow = JSON.parse(db.prepare("SELECT properties FROM diagram_relationship WHERE diagram_id = 'cases' AND relationship_id = 'cases-0'").get().properties)
 db.close()
 const grouped = db2.prepare('SELECT COUNT(DISTINCT group_id) AS groups, COUNT(*) AS boxes FROM diagram_node WHERE group_id IS NOT NULL').get()
 db2.close()
+results.facts.casesHandElbowKept = handElbow.elbow === true
 results.facts.groupIsStored = grouped.groups === 1 && grouped.boxes >= 2
 results.facts.arrangeKeepsHandPlacedEnd = !!looks['s0-s2']?.fromAnchor
 results.facts.arrangeKeepsHandPlacedBend = looks['s2-s3']?.elbowAt === 0.2
@@ -576,5 +655,5 @@ fs.rmSync(folder, { recursive: true, force: true })
 console.log(JSON.stringify(results, null, 2))
 const worse = Object.entries(CEILING).flatMap(([state, limits]) => Object.entries(limits).filter(([what, most]) => results.counts[state][what] > most).map(([what, most]) => `${state}.${what} is ${results.counts[state][what]}, at most ${most}`))
 assert.deepEqual(worse, [], 'the drawing got worse')
-for (const fact of ['boxStaysAsShown', 'boxOnGrid', 'oneUndoForADrag', 'escapeCancelsADrag', 'sizeStaysAsShown', 'arrangeKeepsHandPlacedBend', 'arrangeKeepsHandPlacedName', 'arrangeKeepsHandPlacedEnd', 'pulledIntoLine', 'pulledBoxStaysAsShown', 'bendMakesLine', 'bendStaysAsShown', 'bendOnGrid', 'bendOneUndo', 'bendEscapeCancels', 'bendsGoWithBoxes', 'bendDoubleClickRemoves', 'bendDoubleClickNoNameBox', 'equalGapsShown', 'equalGapKeepsPlace', 'groupPicksTogether', 'groupMovesTogether', 'ungroupFrees', 'groupButtonWorks', 'groupIsStored', 'ctrlGGroups', 'distributeBothIsOneStep', 'lineHasAMenu', 'lineNameTypedInPlace', 'backspaceKeepsLine', 'escapeLeavesName']) assert.equal(results.facts[fact], true, fact)
+for (const fact of ['boxStaysAsShown', 'boxOnGrid', 'oneUndoForADrag', 'escapeCancelsADrag', 'sizeStaysAsShown', 'arrangeKeepsHandPlacedBend', 'arrangeKeepsHandPlacedName', 'arrangeKeepsHandPlacedEnd', 'pulledIntoLine', 'pulledBoxStaysAsShown', 'bendMakesLine', 'bendStaysAsShown', 'bendOnGrid', 'bendOneUndo', 'bendEscapeCancels', 'bendsGoWithBoxes', 'bendDoubleClickRemoves', 'bendDoubleClickNoNameBox', 'equalGapsShown', 'equalGapKeepsPlace', 'groupPicksTogether', 'groupMovesTogether', 'ungroupFrees', 'groupButtonWorks', 'groupIsStored', 'ctrlGGroups', 'distributeBothIsOneStep', 'casesLinesStraight', 'casesHandElbowKept', 'bigcasesLinesStraight', 'casesArrangeUndoRedo', 'bigcasesArrangeUndoRedo', 'casesDragMovesOnlyThatBox', 'bigcasesDragMovesOnlyThatBox', 'lineHasAMenu', 'lineNameTypedInPlace', 'backspaceKeepsLine', 'escapeLeavesName']) assert.equal(results.facts[fact], true, fact)
 console.log('baseline passed')

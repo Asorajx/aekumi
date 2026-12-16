@@ -1,4 +1,4 @@
-import type { LineEnd, LineLook, Relationship } from '../../shared/schema'
+import type { DiagramType, LineEnd, LineLook, Relationship } from '../../shared/schema'
 
 
 /* =========================
@@ -22,6 +22,11 @@ const KINDS: Record<Relationship['type'], Pick<Look, 'dashed' | 'start' | 'end'>
   realised_by: { dashed: true, start: 'none', end: 'open' },
   include: { dashed: true, start: 'none', end: 'open' },
   extend: { dashed: true, start: 'none', end: 'open' },
+}
+
+// A relationship as one diagram draws it. Use case lines are straight until the user changes them.
+export function drawnLine(diagramType: DiagramType, relationship: Relationship, own: LineLook | undefined): DrawnLine {
+  return { ...relationship, ...(diagramType === 'usecase' ? { elbow: false } : {}), ...own }
 }
 
 // The kind gives the look, and anything the user changed on the line itself wins over it.

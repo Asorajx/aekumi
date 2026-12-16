@@ -283,6 +283,25 @@ describe('planArrange, use case diagram', () => {
     placed.forEach((p, i) => placed.slice(i + 1).forEach((q) => expect(touching(p, q)).toBe(false)))
   })
 
+  it('orders the use cases so that lines from the actors do not cross where that can be done', () => {
+    const people = [box('a', 'actor', 0, 0, 60, 100), box('b', 'actor', 0, 300, 60, 100)]
+    // The use cases are given in an order that makes the lines cross, and can be put right.
+    const four = ['x', 'z', 'y', 'w'].map((id) => box(id, 'use_case', 300, 0))
+    const joins = [link('a', 'x', 'association'), link('a', 'y', 'association'), link('b', 'z', 'association'), link('b', 'w', 'association')]
+    const all = [...people, ...four]
+    const plan = planArrange('usecase', all, joins)!
+    const middle = (id: string) => {
+      const r = sizeOf(all, plan, id)
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+    }
+    const side = (p: { x: number; y: number }, q: { x: number; y: number }, r: { x: number; y: number }) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+    const lines = joins.map((j) => [middle(j.from), middle(j.to)] as const)
+    lines.forEach((m, i) => lines.slice(i + 1).forEach((n) => {
+      if (m[0] === n[0] || m[1] === n[1]) return
+      expect(side(...m, n[0]) * side(...m, n[1]) < 0 && side(...n, m[0]) * side(...n, m[1]) < 0).toBe(false)
+    }))
+  })
+
   it('gives a size only to a boundary, because the other boxes keep the size they have', () => {
     const plan = planArrange('usecase', [...actors, ...cases], links)!
     expect(plan.every((p) => p.width === undefined && p.height === undefined)).toBe(true)

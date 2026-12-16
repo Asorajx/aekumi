@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { pointOn } from '../../../../frontend/modeling/anchors'
 import type { Anchor } from '../../../../shared/schema'
 import { crossesBox, routeBetween } from '../../../../frontend/modeling/keepEnds'
-import { lengthTogether, planEnds } from '../../../../frontend/modeling/planEnds'
+import { lengthTogether, planEnds, timesCrossing } from '../../../../frontend/modeling/planEnds'
 import type { PlanLine } from '../../../../frontend/modeling/planEnds'
 
 
@@ -42,6 +42,36 @@ describe('planEnds, when every side leads into a box', () => {
     expect(crossesBox(route, boxes.under)).toBe(false)
     expect(crossesBox(route, boxes.beside)).toBe(false)
     expect(crossesBox(route, boxes.over)).toBe(false)
+  })
+})
+
+
+/* =========================
+   Straight lines
+   ========================= */
+
+describe('planEnds, for a line that is drawn straight', () => {
+  it('chooses ends that keep the line out of a box between the two', () => {
+    // A box between the two, wide and tall enough that the line from middle to middle goes through it.
+    const boxes = { a: box(0, 0, 160, 80), between: box(280, -20, 160, 120), b: box(600, 0, 160, 300) }
+    const l = line('l', 'a', 'b', boxes, { plain: true })
+    const plan = planEnds([l], boxes, frames)
+    const route = routeBetween(boxes.a, boxes.b, plan.l?.from ?? null, plan.l?.to ?? null, false)
+    expect(crossesBox(route, boxes.between)).toBe(false)
+  })
+
+  it('keeps a straight line between the middles of the facing sides when nothing is in its way', () => {
+    const boxes = { a: box(0, 0, 160, 80), b: box(600, 0, 160, 80) }
+    const plan = planEnds([line('l', 'a', 'b', boxes, { plain: true })], boxes, frames)
+    expect(plan.l).toMatchObject({ from: { side: 'right', offset: 0.5 }, to: { side: 'left', offset: 0.5 } })
+  })
+})
+
+
+describe('timesCrossing', () => {
+  it('counts routes that cross, and not routes that only meet at an end', () => {
+    expect(timesCrossing([{ x: 0, y: 0 }, { x: 10, y: 10 }], [{ x: 0, y: 10 }, { x: 10, y: 0 }])).toBe(1)
+    expect(timesCrossing([{ x: 0, y: 0 }, { x: 10, y: 10 }], [{ x: 0, y: 0 }, { x: 10, y: 0 }])).toBe(0)
   })
 })
 

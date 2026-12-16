@@ -89,8 +89,16 @@ function useCases(boxes: ArrangeBox[], links: ArrangeLink[]): Block | null {
     ...cases.filter((c) => !inFrame.get(c.id)).map(sized),
   ]
   const unit = (id: string) => inFrame.get(id) ?? id
-  const places = layoutBoxes(outer, caseLinks.map(edgeOf).map((e) => ({ from: unit(e.from), to: unit(e.to) })), 'LR')
-  if (!places) return null
+  // The actors are laid out too, in the layer before the use cases they are joined to, so the use cases are put in the order that keeps their lines
+  // apart. Where the actors are then is worked out below, and the use cases start at 0.
+  const actorEdges = links.flatMap((l) => {
+    const [actor, other] = actors.some((a) => a.id === l.from) ? [l.from, l.to] : [l.to, l.from]
+    return actors.some((a) => a.id === actor) && cases.some((c) => c.id === other) ? [{ from: actor, to: unit(other) }] : []
+  })
+  const all = layoutBoxes([...outer, ...actors.map(sized)], [...caseLinks.map(edgeOf).map((e) => ({ from: unit(e.from), to: unit(e.to) })), ...actorEdges], 'LR')
+  if (!all) return null
+  const start = Math.min(...outer.map((o) => all[o.id].x))
+  const places = Object.fromEntries(outer.map((o) => [o.id, { x: all[o.id].x - start, y: all[o.id].y }]))
 
   const placed: Placed[] = []
   for (const f of full) placed.push({ id: f.id, ...places[f.id], width: inner.get(f.id)!.width, height: inner.get(f.id)!.height })

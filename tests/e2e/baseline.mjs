@@ -29,6 +29,13 @@ const CEILING = {
   topToBottom: { ...NONE, shareAnEnd: 0, runTogether: 0, crossings: 3, endOnCorner: 5 },
   handOpened: { ...NONE, shareAnEnd: 1, runTogether: 0, crossings: 18, endOnCorner: 6 },
   handArranged: { ...NONE, labelOnBend: 1, shareAnEnd: 0, runTogether: 0, crossings: 2, endOnCorner: 3 },
+  // Every box is picked, so each row and column is spread on its own and none lies on another. Lines between boxes put close together have
+  // little room, so names stay near a bend.
+  arrangedThenDistributed: { ...NONE, labelOnBend: 3, shareAnEnd: 0, runTogether: 0, crossings: 4, endOnCorner: 2 },
+  distributedAll: { ...NONE, labelOnBend: 3, shareAnEnd: 0, runTogether: 1, crossings: 21, endOnCorner: 3 },
+  distributedBoth: { ...NONE, labelOnBend: 3, shareAnEnd: 0, runTogether: 1, crossings: 21, endOnCorner: 3 },
+  // Three boxes are picked and a fourth that is not lies between them, so it has to be kept clear of.
+  distributedSome: { ...NONE, labelOnBend: 1, shareAnEnd: 1, runTogether: 0, crossings: 20, endOnCorner: 5 },
   // The picked boxes keep 40 units from the ones that are not, which moves them further and costs crossings.
   selectionArranged: { ...NONE, shareAnEnd: 0, runTogether: 0, crossings: 25, boxesClose: 2, endOnCorner: 5 },
   // A name has no room between two boxes that were put almost touching, so two names are left on a box.
@@ -208,6 +215,49 @@ await arrange('Top to bottom')
 results.counts.topToBottom = countProblems(await drawing())
 await shot('top-to-bottom')
 await undo()
+await undo()
+await say('Distribute the whole diagram, both ways')
+await clear()
+await page.keyboard.press('Control+a')
+await pause(300)
+const distributeAll = async (direction) => {
+  await page.getByRole('button', { name: 'Distribute', exact: true }).click()
+  await page.getByRole('menuitem', { name: direction }).first().click()
+  await pause(700)
+}
+await distributeAll('Horizontally')
+await distributeAll('Vertically')
+results.counts.distributedAll = countProblems(await drawing())
+await shot('distributed')
+await undo()
+await undo()
+await say('Distribute both ways in one step')
+await page.keyboard.press('Control+a')
+await pause(300)
+const beforeBoth = (await drawing()).boxes.map((b) => [b.id, Math.round(b.x), Math.round(b.y)])
+await distributeAll('Both')
+results.counts.distributedBoth = countProblems(await drawing())
+await undo()
+results.facts.distributeBothIsOneStep = same((await drawing()).boxes.map((b) => [b.id, Math.round(b.x), Math.round(b.y)]), beforeBoth)
+await say('Arrange, top to bottom, and then distribute both ways')
+await arrange('Top to bottom')
+await page.keyboard.press('Control+a')
+await pause(300)
+await distributeAll('Both')
+results.counts.arrangedThenDistributed = countProblems(await drawing())
+await shot('arranged-then-distributed')
+await undo()
+await undo()
+await say('Distribute three boxes, with a box that is not picked between them')
+await clear()
+for (const [i, id] of ['s3', 's4', 's6'].entries()) {
+  if (i) await page.keyboard.down('Shift')
+  await page.mouse.click((await grip(id)).x, (await grip(id)).y)
+  if (i) await page.keyboard.up('Shift')
+}
+await distributeAll('Horizontally')
+results.counts.distributedSome = countProblems(await drawing())
+await shot('distributed-some')
 await undo()
 await say('Arrange Selection, beside boxes that are not picked')
 await clear()
@@ -527,5 +577,5 @@ fs.rmSync(folder, { recursive: true, force: true })
 console.log(JSON.stringify(results, null, 2))
 const worse = Object.entries(CEILING).flatMap(([state, limits]) => Object.entries(limits).filter(([what, most]) => results.counts[state][what] > most).map(([what, most]) => `${state}.${what} is ${results.counts[state][what]}, at most ${most}`))
 assert.deepEqual(worse, [], 'the drawing got worse')
-for (const fact of ['boxStaysAsShown', 'boxOnGrid', 'oneUndoForADrag', 'escapeCancelsADrag', 'sizeStaysAsShown', 'arrangeKeepsHandPlacedBend', 'arrangeKeepsHandPlacedName', 'arrangeKeepsHandPlacedEnd', 'pulledIntoLine', 'pulledBoxStaysAsShown', 'bendMakesLine', 'bendStaysAsShown', 'bendOnGrid', 'bendOneUndo', 'bendEscapeCancels', 'bendsGoWithBoxes', 'bendDoubleClickRemoves', 'bendDoubleClickNoNameBox', 'equalGapsShown', 'equalGapKeepsPlace', 'groupPicksTogether', 'groupMovesTogether', 'ungroupFrees', 'groupButtonWorks', 'groupIsStored', 'ctrlGGroups', 'lineHasAMenu', 'lineNameTypedInPlace', 'backspaceKeepsLine', 'escapeLeavesName']) assert.equal(results.facts[fact], true, fact)
+for (const fact of ['boxStaysAsShown', 'boxOnGrid', 'oneUndoForADrag', 'escapeCancelsADrag', 'sizeStaysAsShown', 'arrangeKeepsHandPlacedBend', 'arrangeKeepsHandPlacedName', 'arrangeKeepsHandPlacedEnd', 'pulledIntoLine', 'pulledBoxStaysAsShown', 'bendMakesLine', 'bendStaysAsShown', 'bendOnGrid', 'bendOneUndo', 'bendEscapeCancels', 'bendsGoWithBoxes', 'bendDoubleClickRemoves', 'bendDoubleClickNoNameBox', 'equalGapsShown', 'equalGapKeepsPlace', 'groupPicksTogether', 'groupMovesTogether', 'ungroupFrees', 'groupButtonWorks', 'groupIsStored', 'ctrlGGroups', 'distributeBothIsOneStep', 'lineHasAMenu', 'lineNameTypedInPlace', 'backspaceKeepsLine', 'escapeLeavesName']) assert.equal(results.facts[fact], true, fact)
 console.log('baseline passed')

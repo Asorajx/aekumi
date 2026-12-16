@@ -4,7 +4,7 @@ import {
 } from '@xyflow/react'
 import type { Connection, Edge, FinalConnectionState, Node } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { align, distribute } from '../../shared/align'
+import { align, distribute, distributeBoth } from '../../shared/align'
 import { planArrange, releaseEnds } from '../../shared/arrange'
 import { matchSize } from '../../shared/sizing'
 import { groupMates, groupsOf } from '../../shared/groups'
@@ -780,15 +780,17 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
         return [{ id: group, x: left, y: top, width: right - left, height: bottom - top }]
       })
     : []
-  const arrange = (moves: (boxes: Box[]) => Move[]) => {
-    const boxes = nodes.flatMap((n): Box[] => (n.selected && n.type !== 'suggested' && n.measured?.width && n.measured.height ? [{ id: n.id, x: n.position.x, y: n.position.y, width: n.measured.width, height: n.measured.height }] : []))
-    commitMoves(moves(boxes).map((m) => ({ elementId: m.id, x: m.x, y: m.y })))
+  const arrange = (moves: (boxes: Box[], others: Box[]) => Move[]) => {
+    const drawn = (picked: boolean) => nodes.flatMap((n): Box[] => (!!n.selected === picked && n.type !== 'suggested' && elements[n.id]?.type !== 'system_boundary' && n.measured?.width && n.measured.height ? [{ id: n.id, x: n.position.x, y: n.position.y, width: n.measured.width, height: n.measured.height }] : []))
+    commitMoves(moves(drawn(true), drawn(false)).map((m) => ({ elementId: m.id, x: m.x, y: m.y })))
   }
   const alignItem = (label: string, how: Alignment): ContextItem => ({ label, onSelect: () => arrange((boxes) => align(boxes, how)) })
   const alignItems: ContextItem[] = [alignItem('Left', 'left'), alignItem('Centre', 'centre'), alignItem('Right', 'right'), 'separator', alignItem('Top', 'top'), alignItem('Middle', 'middle'), alignItem('Bottom', 'bottom')]
   const distributeItems: ContextItem[] = [
-    { label: 'Horizontally', onSelect: () => arrange((boxes) => distribute(boxes, 'horizontal')) },
-    { label: 'Vertically', onSelect: () => arrange((boxes) => distribute(boxes, 'vertical')) },
+    { label: 'Horizontally', onSelect: () => arrange((boxes, others) => distribute(boxes, 'horizontal', others)) },
+    { label: 'Vertically', onSelect: () => arrange((boxes, others) => distribute(boxes, 'vertical', others)) },
+    'separator',
+    { label: 'Both', onSelect: () => arrange((boxes, others) => distributeBoth(boxes, others)) },
   ]
 
   // Arrange puts the boxes in order by their lines: all of them, or only the picked ones when several are picked. The others stay where they are.

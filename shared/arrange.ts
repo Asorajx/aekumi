@@ -76,8 +76,17 @@ function useCases(boxes: ArrangeBox[], links: ArrangeLink[]): Block | null {
   const inner = new Map<string, { width: number; height: number; places: Record<string, { x: number; y: number }> }>()
   for (const f of full) {
     const members = cases.filter((c) => inFrame.get(c.id) === f.id)
-    const places = layoutBoxes(members.map(sized), caseLinks.map(edgeOf), 'LR')
-    if (!places) return null
+    // The actors joined to the use cases here are laid out with them, so the use cases are put in the order that keeps the actors' lines apart.
+    const joined = links.flatMap((l) => {
+      const [actor, other] = actors.some((a) => a.id === l.from) ? [l.from, l.to] : [l.to, l.from]
+      return actors.some((a) => a.id === actor) && members.some((m) => m.id === other) ? [{ from: actor, to: other }] : []
+    })
+    const withActors = actors.filter((a) => joined.some((j) => j.from === a.id))
+    const laid = layoutBoxes([...members, ...withActors].map(sized), [...caseLinks.map(edgeOf), ...joined], 'LR')
+    if (!laid) return null
+    const startX = Math.min(...members.map((m) => laid[m.id].x))
+    const startY = Math.min(...members.map((m) => laid[m.id].y))
+    const places = Object.fromEntries(members.map((m) => [m.id, { x: laid[m.id].x - startX, y: laid[m.id].y - startY }]))
     const width = Math.max(...members.map((m) => places[m.id].x + m.width))
     const height = Math.max(...members.map((m) => places[m.id].y + m.height))
     inner.set(f.id, { width: up(width + 2 * FRAME_SIDE), height: up(height + FRAME_TOP + FRAME_BOTTOM), places })

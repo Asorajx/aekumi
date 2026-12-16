@@ -20,19 +20,19 @@ if (!show) process.env.AEKUMI_HIDE_WINDOW = 'offscreen'
    ========================= */
 
 // The most of each problem there may be. Lower these when the app gets better.
-// At this stage line ends can lie at a corner, names can sit on a bend, and Arrange Selection can leave boxes close, so those limits are higher.
+// At this stage line ends can lie at a corner and Arrange Selection can leave boxes close, so those limits are higher.
 const NONE = { boxOnBox: 0, boxesClose: 0, labelOnBox: 0, labelOnBend: 0, labelOnLabel: 0, lineThroughBox: 0, endOnCorner: 0 }
 const CEILING = {
-  opened: { ...NONE, shareAnEnd: 1, runTogether: 0, crossings: 18, labelOnBend: 3, endOnCorner: 6 },
+  opened: { ...NONE, shareAnEnd: 1, runTogether: 0, crossings: 18, endOnCorner: 6 },
   // The one name close to a bend here sits 8 units from the corner, and the drawn corner is rounded, so its points count as near.
-  leftToRight: { ...NONE, labelOnBend: 4, shareAnEnd: 0, runTogether: 0, crossings: 2, endOnCorner: 3 },
-  topToBottom: { ...NONE, shareAnEnd: 0, runTogether: 0, crossings: 3, labelOnBend: 4, endOnCorner: 5 },
-  handOpened: { ...NONE, shareAnEnd: 1, runTogether: 0, crossings: 18, labelOnBend: 3, endOnCorner: 6 },
-  handArranged: { ...NONE, labelOnBend: 4, shareAnEnd: 0, runTogether: 0, crossings: 2, endOnCorner: 3 },
+  leftToRight: { ...NONE, labelOnBend: 1, shareAnEnd: 0, runTogether: 0, crossings: 2, endOnCorner: 3 },
+  topToBottom: { ...NONE, shareAnEnd: 0, runTogether: 0, crossings: 3, endOnCorner: 5 },
+  handOpened: { ...NONE, shareAnEnd: 1, runTogether: 0, crossings: 18, endOnCorner: 6 },
+  handArranged: { ...NONE, labelOnBend: 1, shareAnEnd: 0, runTogether: 0, crossings: 2, endOnCorner: 3 },
   // The picked boxes keep 40 units from the ones that are not, which moves them further and costs crossings.
-  selectionArranged: { ...NONE, shareAnEnd: 0, runTogether: 0, crossings: 25, boxesClose: 2, labelOnBend: 2, endOnCorner: 5 },
+  selectionArranged: { ...NONE, shareAnEnd: 0, runTogether: 0, crossings: 25, boxesClose: 2, endOnCorner: 5 },
   // A name has no room between two boxes that were put almost touching, so two names are left on a box.
-  afterDrag: { ...NONE, labelOnBox: 2, shareAnEnd: 0, runTogether: 0, crossings: 22, labelOnBend: 4, endOnCorner: 4 },
+  afterDrag: { ...NONE, labelOnBox: 2, shareAnEnd: 0, runTogether: 0, crossings: 22, endOnCorner: 4 },
 }
 
 

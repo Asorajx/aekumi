@@ -32,12 +32,13 @@ export function endTextPlaces(at: Point, towards: Point, shapeSize: number, mult
 
 // All the names on a diagram are placed together, so one can keep clear of another. A name is always on its line. One that was put somewhere
 // by hand stays there. The others go on the middle when that is clear, and otherwise at the nearest place along the line that is, or the one
-// that covers the least.
+// that covers the least. A name keeps off the bends of its line when it can, so the bend can be seen.
 
 export type Named = { id: string; route: Point[]; size: { width: number; height: number }; at?: number }
 
-// How far apart the places tried along a line are.
+// How far apart the places tried along a line are, and how close to a bend of its line a name may be before it hides it.
 const STEP = 10
+const BEND_ROOM = 8
 
 const covering = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y))
 
@@ -113,7 +114,8 @@ export function placeLabels(lines: Named[], boxes: Rect[]): Record<string, Point
       // Covering a box or a name is far worse than crossing another line, which is worse than being away from the middle.
       const covered = [...boxes, ...written].reduce((sum, b) => sum + covering(rect, b), 0)
       const crossed = lines.filter((l) => l.id !== line.id && crossesBox(l.route, rect)).length
-      const cost = covered * 100 + crossed * 200 + far
+      const onBend = line.route.slice(1, -1).filter((p) => p.x > rect.x - BEND_ROOM && p.x < rect.x + width + BEND_ROOM && p.y > rect.y - BEND_ROOM && p.y < rect.y + height + BEND_ROOM).length
+      const cost = covered * 100 + crossed * 200 + onBend * 300 + far
       if (!best || cost < best.cost) best = { at, cost }
     }
     if (best) write(line.id, best.at, line.size)

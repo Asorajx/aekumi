@@ -24,6 +24,18 @@ describe('placeLabels', () => {
     expect(at.y).toBe(0)
   })
 
+  it('keeps the name off a bend of its line when there is room along it', () => {
+    // The middle of this line is on its bend.
+    const at = placeLabels([line('a', [0, 0], [200, 0], [200, 200])], []).a
+    const near = (p: { x: number; y: number }) => p.x > at.x - 40 - 6 && p.x < at.x + 40 + 6 && p.y > at.y - 8 - 6 && p.y < at.y + 8 + 6
+    expect(near({ x: 200, y: 0 })).toBe(false)
+  })
+
+  it('still writes the name on a line that is too short to keep it off the bend', () => {
+    const at = placeLabels([line('a', [0, 0], [30, 0], [30, 20])], []).a
+    expect(Number.isFinite(at.x) && Number.isFinite(at.y)).toBe(true)
+  })
+
   it('keeps two names on lines that run together apart', () => {
     const places = placeLabels([line('a', [0, 0], [400, 0]), line('b', [0, 4], [400, 4])], [])
     expect(Math.abs(places.a.x - places.b.x) >= 80 || Math.abs(places.a.y - places.b.y) >= 16).toBe(true)

@@ -124,6 +124,8 @@ export const LineLook = z.object({
   // Where the name on the line was put, as a share of the way along it, and how wide it was made.
   labelAt: z.number().min(0).max(1).optional(),
   labelWidth: z.number().min(40).max(400).optional(),
+  // Places on the grid that the line goes through, in order from the first box. A line with none is routed by itself.
+  bends: z.array(z.object({ x: z.number().finite(), y: z.number().finite() })).max(20).optional(),
 })
 export const DiagramLine = LineLook.extend({ diagramId: z.string(), relationshipId: z.string() })
 

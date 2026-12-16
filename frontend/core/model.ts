@@ -780,7 +780,7 @@ function reparent(diagramId: string, picked: DiagramNode[], moved: DiagramNode[]
   return { forward, inverse }
 }
 
-export function moveNodes(diagramId: string, moves: DiagramNode[], ends: Record<string, Pick<LineLook, 'drawnFrom' | 'drawnTo'>> = {}, key?: string) {
+export function moveNodes(diagramId: string, moves: DiagramNode[], ends: Record<string, Pick<LineLook, 'drawnFrom' | 'drawnTo' | 'bends'>> = {}, key?: string) {
   const nodes = model.diagrams[diagramId].nodes
   // Nodes that are not here or did not actually move are skipped, so a drag reported twice is one step.
   const picked = moves.filter((m) => nodes.some((n) => n.elementId === m.elementId && (n.x !== m.x || n.y !== m.y)))
@@ -1266,7 +1266,7 @@ export function reverseRelationship(id: string) {
     ...(fromMultiplicity && { toMultiplicity: fromMultiplicity }),
   }
   const changes = linesOf(id).map((l) =>
-    lineChange(l.diagramId, id, { fromAnchor: l.toAnchor, toAnchor: l.fromAnchor, drawnFrom: l.drawnTo, drawnTo: l.drawnFrom, ...(l.elbowAt !== undefined && { elbowAt: 1 - l.elbowAt }), ...(l.labelAt !== undefined && { labelAt: 1 - l.labelAt }) }),
+    lineChange(l.diagramId, id, { ...(l.bends && { bends: [...l.bends].reverse() }), fromAnchor: l.toAnchor, toAnchor: l.fromAnchor, drawnFrom: l.drawnTo, drawnTo: l.drawnFrom, ...(l.elbowAt !== undefined && { elbowAt: 1 - l.elbowAt }), ...(l.labelAt !== undefined && { labelAt: 1 - l.labelAt }) }),
   )
   run([{ t: 'relationship', relationship: next }, ...changes.map((c) => c.op)], [{ t: 'relationship', relationship: before }, ...changes.map((c) => c.back)])
 }

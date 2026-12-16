@@ -10,6 +10,8 @@ import type { Point, Rect } from './anchors'
 import { elbowAxis, elbowSegments, OUTER, outerBend, outerSide, pathCorners } from './elbow'
 import { LOOP_FROM, LOOP_TO, loopLabelAt, loopLabelPlace, loopRoute } from './loop'
 import ElbowHandle from './ElbowHandle'
+import BendHandles from './BendHandles'
+import { routeThrough } from './bends'
 import { alongRoute, clearShare, endTextPlaces } from './labelPlace'
 import LineLabel from './LineLabel'
 import EndHandle from './EndHandle'
@@ -77,12 +79,17 @@ export default function AnchoredEdge({ id, source, target, data, selected: picke
     source === target
       ? loopRoute(from, moving?.end === 'from' && !moving.refused ? nearestOnEdge(from, moving.point) : (fromAnchor ?? LOOP_FROM), moving?.end === 'to' && !moving.refused ? nearestOnEdge(from, moving.point) : (toAnchor ?? LOOP_TO))
       : null
-  const found = endpoints(from, to, fromAnchor, toAnchor)
+  // A line with bends goes through them. An end that was not placed by hand faces the bend next to it.
+  const bends = loop ? [] : (dragged?.bends ?? relationship.bends ?? [])
+  const spot = (p: Point): Rect => ({ x: p.x, y: p.y, width: 0, height: 0 })
+  const found = bends.length ? { from: endpoints(from, spot(bends[0]), fromAnchor, null).from, to: endpoints(spot(bends[bends.length - 1]), to, null, toAnchor).to } : endpoints(from, to, fromAnchor, toAnchor)
   // An end that has a cross of its own keeps it. The others share the crosses on their side with other lines.
-  const ends = {
-    from: fromAnchor || !spread?.from ? found.from : spread.from,
-    to: toAnchor || !spread?.to ? found.to : spread.to,
-  }
+  const ends = bends.length
+    ? found
+    : {
+        from: fromAnchor || !spread?.from ? found.from : spread.from,
+        to: toAnchor || !spread?.to ? found.to : spread.to,
+      }
   // An end that is being dragged follows the pointer, and meets its class from the side that faces the other end.
   const sides = {
     from: moving?.end === 'from' ? (moving.side ?? OPPOSITE[ends.to.side]) : ends.from.side,
@@ -94,11 +101,15 @@ export default function AnchoredEdge({ id, source, target, data, selected: picke
   const look = lineOf(relationship)
   // While the end is over something it cannot be moved to, the line shows it, in red.
   const refused = !!moving?.refused
-  const outer = look.elbow && !loop ? outerSide(sides.from, sides.to) : null
+  const outer = look.elbow && !loop && !bends.length ? outerSide(sides.from, sides.to) : null
   const offset = dragged?.out ?? relationship.elbowOut ?? OUTER
-  const axis = look.elbow && !loop ? (elbowAxis(sides.from, sides.to) ?? outer?.axis ?? null) : null
+  const axis = look.elbow && !loop && !bends.length ? (elbowAxis(sides.from, sides.to) ?? outer?.axis ?? null) : null
+  const bent = bends.length ? routeThrough(start, sides.from, bends, end, sides.to, look.elbow) : null
+  const middle = bent ? alongRoute(bent, 0.5) : null
   const [path, middleX, middleY] = loop
     ? ['', loopLabelAt(loop).x, loopLabelAt(loop).y]
+    : bent
+    ? ['', middle!.x, middle!.y]
     : look.elbow
     ? getSmoothStepPath({
         sourceX: start.x,
@@ -115,7 +126,7 @@ export default function AnchoredEdge({ id, source, target, data, selected: picke
 
   // The parts of the line that can be grabbed. A line with one corner has a part at each box, and no moving part.
   const bend = outer ? outerBend(outer.axis, outer.sign, start, end, offset) : axis === 'x' ? middleX : middleY
-  const corners = loop ? loop.slice(1, -1) : look.elbow ? pathCorners(path) : []
+  const corners = loop ? loop.slice(1, -1) : bent ? bent.slice(1, -1) : look.elbow ? pathCorners(path) : []
   const segments = loop ? [] : axis
     ? elbowSegments(axis, start, end, bend)
     : corners.length === 1
@@ -189,6 +200,7 @@ export default function AnchoredEdge({ id, source, target, data, selected: picke
       )}
       {selected && (
         <EdgeLabelRenderer>
+          {!moving && !loop && <BendHandles diagramId={diagramId} id={id} route={[start, ...corners, end]} bends={bends} onDrag={(list) => setDragged(list ? { bends: list } : null)} />}
           {!moving && segments.length > 0 && (
             <ElbowHandle
               diagramId={diagramId}

@@ -350,6 +350,12 @@ describe('releaseEnds', () => {
     expect(released).toEqual({ r1: { drawnFrom: null }, r2: { drawnTo: null } })
   })
 
+  it('takes the bends off a line when either of its boxes moved, and keeps them when neither did', () => {
+    const bent = { r1: { bends: [{ x: 100, y: 100 }] } }
+    expect(releaseEnds(relationships, bent, new Set(['b']))).toEqual({ r1: { bends: undefined } })
+    expect(releaseEnds(relationships, bent, new Set(['d']))).toEqual({})
+  })
+
   it('leaves out a line that has no placed ends, and a line whose boxes did not move', () => {
     expect(releaseEnds(relationships, looks, new Set(['d']))).toEqual({})
     expect(releaseEnds(relationships, looks, new Set())).toEqual({})

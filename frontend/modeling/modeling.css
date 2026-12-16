@@ -345,6 +345,32 @@ html:not(.ctrl-held) .react-flow__node[data-self-refused] .anchor.connectingto:n
   inset: 0 calc(50% - 1px);
 }
 
+/* The points on a picked line that move a bend, and the smaller ones on each part that make a new one. */
+.bend-handle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 10;
+  width: var(--space-3);
+  height: var(--space-3);
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: var(--surface);
+  cursor: move;
+  pointer-events: all;
+}
+
+.bend-handle.add {
+  width: var(--space-2);
+  height: var(--space-2);
+  opacity: 0.6;
+}
+
+.bend-handle:hover {
+  background: var(--accent);
+  opacity: 1;
+}
+
 /* What a kind of line is called, written on the line, such as include. */
 /* The strips at the sides of a picked line's name, which are dragged to change its width. */
 .line-name-handle {

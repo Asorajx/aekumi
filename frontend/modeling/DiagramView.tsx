@@ -264,7 +264,7 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
         .filter((r) => r.from !== r.to && measured[r.from] && measured[r.to])
         .map((r) => ({
           id: r.id, fromId: r.from, toId: r.to, from: boxes.get(r.from)!, to: boxes.get(r.to)!, fromAnchor: r.fromAnchor ?? r.drawnFrom, toAnchor: r.toAnchor ?? r.drawnTo,
-          manual: r.elbowAt !== undefined || r.elbowOut !== undefined, plain: r.elbow === false, at: r.elbowAt, out: r.elbowOut,
+          manual: r.elbowAt !== undefined || r.elbowOut !== undefined || !!r.bends?.length, plain: r.elbow === false, at: r.elbowAt, out: r.elbowOut,
         })),
       measured,
       frames,
@@ -279,7 +279,7 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
       if (!text || r.from === r.to || !from || !to) return []
       const fromAnchor = r.fromAnchor ?? r.drawnFrom ?? spread[r.id]?.from ?? null
       const toAnchor = r.toAnchor ?? r.drawnTo ?? spread[r.id]?.to ?? null
-      return [{ id: r.id, size: labelSize(text, r.labelWidth), at: r.labelAt, route: routeBetween(from, to, fromAnchor, toAnchor, lineOf(r).elbow, r.elbowAt, r.elbowOut) }]
+      return [{ id: r.id, size: labelSize(text, r.labelWidth), at: r.labelAt, route: routeBetween(from, to, fromAnchor, toAnchor, lineOf(r).elbow, r.elbowAt, r.elbowOut, r.bends) }]
     })
     const covered = [...Object.entries(measured).filter(([id]) => !frames.has(id)).map(([, b]) => b), ...names.map((n) => n.rect)]
     // The numbers and roles at the ends are kept clear of too.
@@ -666,7 +666,13 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
     }
     const drawn = Object.values(getModel().relationships).filter((r) => before[r.from] && before[r.to]).map(drawnAs)
     const frames = new Set(Object.keys(before).filter((id) => getModel().elements[id]?.type === 'system_boundary'))
-    moveNodes(diagramId, moves, keepEnds(before, after, new Set(moves.map((m) => m.elementId)), drawn, frames), key)
+    const ends: ReturnType<typeof keepEnds> & Record<string, { bends?: { x: number; y: number }[] }> = keepEnds(before, after, new Set(moves.map((m) => m.elementId)), drawn, frames)
+    // The bends of a line go with its boxes when both of them moved the same way. When only one moved, they stay where they were put.
+    for (const r of drawn) {
+      const [a, b] = [r.from, r.to].map((id) => ({ x: (after[id]?.x ?? 0) - (before[id]?.x ?? 0), y: (after[id]?.y ?? 0) - (before[id]?.y ?? 0) }))
+      if (r.bends?.length && (a.x !== 0 || a.y !== 0) && a.x === b.x && a.y === b.y) ends[r.id] = { ...ends[r.id], bends: r.bends.map((p) => ({ x: p.x + a.x, y: p.y + a.y })) }
+    }
+    moveNodes(diagramId, moves, ends, key)
   }
 
   // A new line starts out on the arrow or cross it was drawn from and the cross it was dropped on. When a box is moved,

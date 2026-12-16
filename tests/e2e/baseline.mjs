@@ -299,6 +299,46 @@ await page.mouse.click(onLine.x, onLine.y)
 await pause(400)
 results.facts.lineEndHandlePixels = (await page.locator('.line-end-handle').count()) ? (await boundsOf(page.locator('.line-end-handle').first())).width : 0
 results.facts.bendHandles = await page.locator('.elbow-segment').count()
+await say('Adding a bend to the line')
+const bendSpot = () => page.locator('.bend-handle:not(.add)').evaluateAll((all) => all.map((h) => (h.style.transform.match(/-?[\d.]+/g) ?? []).map(Number).slice(-2)))
+const lineShape = () => page.locator('.react-flow__edge[data-id="s9-s4"] .react-flow__edge-path').getAttribute('d')
+results.facts.bendAddHandles = await page.locator('.bend-handle.add').count()
+const shapeBefore = await lineShape()
+const addHandle = await boundsOf(page.locator('.bend-handle.add').first())
+const addAt = { x: addHandle.x + addHandle.width / 2, y: addHandle.y + addHandle.height / 2 }
+const bending = await drag(addAt, 60, -30, async () => ({ shape: await lineShape(), spots: await bendSpot() }))
+const bentShape = await lineShape()
+results.facts.bendMakesLine = bending.spots.length === 1 && bending.shape !== shapeBefore
+results.facts.bendStaysAsShown = same(bending.spots, await bendSpot()) && bending.shape === bentShape
+results.facts.bendOnGrid = bending.spots.every(([x, y]) => x % 10 === 0 && y % 10 === 0)
+await pause(1100) // Changes to one line within a second are one step.
+await page.locator('.bend-handle:not(.add)').first().dblclick()
+await pause(400)
+results.facts.bendDoubleClickRemoves = (await bendSpot()).length === 0 && (await lineShape()) === shapeBefore
+await undo()
+// With both boxes moved together the bends go with them: the line keeps its size and moves a step.
+const sizeOfLine = () => page.locator('.react-flow__edge[data-id="s9-s4"] .react-flow__edge-path').evaluate((e) => { const b = e.getBBox(); return [b.x, b.width] })
+const wasAt = await sizeOfLine()
+await clear()
+await page.mouse.click((await grip('s9')).x, (await grip('s9')).y)
+await page.keyboard.down('Shift')
+await page.mouse.click((await grip('s4')).x, (await grip('s4')).y)
+await page.keyboard.up('Shift')
+await page.keyboard.press('ArrowRight')
+await pause(400)
+const nowAt = await sizeOfLine()
+results.facts.bendsGoWithBoxes = Math.abs(nowAt[0] - wasAt[0] - 10) < 0.5 && Math.abs(nowAt[1] - wasAt[1]) < 0.5
+await undo()
+await undo()
+results.facts.bendOneUndo = (await lineShape()) === shapeBefore && (await bendSpot()).length === 0
+await clear()
+await page.mouse.click(onLine.x, onLine.y)
+await pause(300)
+await drag(addAt, 60, -30, () => page.keyboard.press('Escape'))
+results.facts.bendEscapeCancels = (await lineShape()) === shapeBefore && (await bendSpot()).length === 0
+await clear()
+await page.mouse.click(onLine.x, onLine.y)
+await pause(300)
 await say('Right-click on a line')
 await page.mouse.click(onLine.x, onLine.y, { button: 'right' })
 await pause(400)
@@ -434,5 +474,5 @@ fs.rmSync(folder, { recursive: true, force: true })
 console.log(JSON.stringify(results, null, 2))
 const worse = Object.entries(CEILING).flatMap(([state, limits]) => Object.entries(limits).filter(([what, most]) => results.counts[state][what] > most).map(([what, most]) => `${state}.${what} is ${results.counts[state][what]}, at most ${most}`))
 assert.deepEqual(worse, [], 'the drawing got worse')
-for (const fact of ['boxStaysAsShown', 'boxOnGrid', 'oneUndoForADrag', 'escapeCancelsADrag', 'sizeStaysAsShown', 'arrangeKeepsHandPlacedBend', 'arrangeKeepsHandPlacedName', 'arrangeKeepsHandPlacedEnd', 'pulledIntoLine', 'pulledBoxStaysAsShown']) assert.equal(results.facts[fact], true, fact)
+for (const fact of ['boxStaysAsShown', 'boxOnGrid', 'oneUndoForADrag', 'escapeCancelsADrag', 'sizeStaysAsShown', 'arrangeKeepsHandPlacedBend', 'arrangeKeepsHandPlacedName', 'arrangeKeepsHandPlacedEnd', 'pulledIntoLine', 'pulledBoxStaysAsShown', 'bendMakesLine', 'bendStaysAsShown', 'bendOnGrid', 'bendOneUndo', 'bendEscapeCancels', 'bendsGoWithBoxes', 'bendDoubleClickRemoves']) assert.equal(results.facts[fact], true, fact)
 console.log('baseline passed')

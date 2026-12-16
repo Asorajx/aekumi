@@ -1,6 +1,7 @@
 import { getSmoothStepPath, Position } from '@xyflow/react'
 import type { Anchor, LineLook } from '../../shared/schema'
 import { endpoints, pointOn } from './anchors'
+import { routeThrough } from './bends'
 import type { Point, Rect } from './anchors'
 import { OUTER, pathCorners } from './elbow'
 import { lineOf } from './lineStyle'
@@ -20,7 +21,14 @@ type Ends = Pick<LineLook, 'drawnFrom' | 'drawnTo'>
 
 // The corners of an elbow line, or the two ends of a straight one, between two boxes, with the anchors it has. How far along the bend is, and how far out
 // the outer part goes, are the line's own, if it was given them.
-export function routeBetween(from: Rect, to: Rect, fromAnchor: Anchor | null, toAnchor: Anchor | null, elbow: boolean, at?: number, out?: number): Point[] {
+export function routeBetween(from: Rect, to: Rect, fromAnchor: Anchor | null, toAnchor: Anchor | null, elbow: boolean, at?: number, out?: number, bends?: Point[]): Point[] {
+  if (bends?.length) {
+    // An end that was not placed by hand faces the bend next to it, not the other box.
+    const spot = (p: Point): Rect => ({ x: p.x, y: p.y, width: 0, height: 0 })
+    const a = endpoints(from, spot(bends[0]), fromAnchor, null).from
+    const b = endpoints(spot(bends[bends.length - 1]), to, null, toAnchor).to
+    return routeThrough(pointOn(from, a), a.side, bends, pointOn(to, b), b.side, elbow)
+  }
   const ends = endpoints(from, to, fromAnchor, toAnchor)
   const start = pointOn(from, ends.from)
   const end = pointOn(to, ends.to)
@@ -41,7 +49,7 @@ export function routeBetween(from: Rect, to: Rect, fromAnchor: Anchor | null, to
 
 // The corners of a line, from one box to the other, with the ends each side has now.
 function routeOf(line: DrawnLine, boxes: Record<string, Rect>, fromAnchor?: Anchor | null, toAnchor?: Anchor | null): Point[] {
-  return routeBetween(boxes[line.from], boxes[line.to], fromAnchor ?? null, toAnchor ?? null, lineOf(line).elbow, line.elbowAt, line.elbowOut)
+  return routeBetween(boxes[line.from], boxes[line.to], fromAnchor ?? null, toAnchor ?? null, lineOf(line).elbow, line.elbowAt, line.elbowOut, line.bends)
 }
 
 const parts = (route: Point[]) => route.slice(1).map((p, i) => [route[i], p] as const)
@@ -89,7 +97,7 @@ export function keepEnds(before: Record<string, Rect>, after: Record<string, Rec
   const result: Record<string, Ends> = {}
   const others = (line: DrawnLine) => lines.filter((l) => l.id !== line.id && l.from !== l.to && after[l.from] && after[l.to])
   for (const line of lines) {
-    if (line.from === line.to) continue // A line from a box to itself goes with the box.
+    if (line.from === line.to || line.bends?.length) continue // A line from a box to itself goes with the box, and a line with bends is kept as it was put.
     if (!(moved.has(line.from) || moved.has(line.to)) || !before[line.from] || !before[line.to] || !after[line.from] || !after[line.to]) continue
     const was = endpoints(before[line.from], before[line.to], line.fromAnchor ?? line.drawnFrom ?? null, line.toAnchor ?? line.drawnTo ?? null)
     const kept: Ends = { drawnFrom: line.drawnFrom ?? was.from, drawnTo: line.drawnTo ?? was.to }

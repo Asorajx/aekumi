@@ -67,6 +67,15 @@ describe('endTextPlaces', () => {
     expect(Math.sign(multiplicity.y)).toBe(-Math.sign(role.y))
   })
 
+  it('keeps the multiplicity off the next part of a line that turns soon after the end', () => {
+    // The line goes up 20 and then along: a text beside the first part would lie on the part that follows.
+    const route = [{ x: 0, y: 0 }, { x: 0, y: -20 }, { x: 300, y: -20 }]
+    const [multiplicity] = endTextPlaces(route[0], route[1], 0, '0..120', undefined, route)
+    expect(endTextPlaces(route[0], route[1], 0, '0..120')[0].x).not.toBe(multiplicity.x)
+    const lies = multiplicity.x - 25 - 3 < 300 && multiplicity.x + 25 + 3 > 0 && multiplicity.y - 8 - 3 < -20 && multiplicity.y + 8 + 3 > -20
+    expect(lies).toBe(false)
+  })
+
   it('leaves out what has no text', () => {
     expect(endTextPlaces({ x: 0, y: 0 }, { x: 200, y: 0 }, 0, undefined, undefined)).toEqual([])
   })

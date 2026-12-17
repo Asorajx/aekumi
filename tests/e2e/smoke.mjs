@@ -3767,7 +3767,7 @@ section('arrange', [], async () => {
     assert.equal(await arrangeButton.getAttribute('aria-label'), 'Arrange Diagram', 'with nothing picked the button arranges the diagram')
     assert.equal(await arrangeButton.isDisabled(), false)
     await page.getByRole('button', { name: 'Arrange direction', exact: true }).click()
-    assert.equal(await page.getByRole('menuitem', { name: 'Tidy lines only' }).count(), 0, 'only an architecture diagram has Tidy lines only')
+    assert.equal(await page.getByRole('menuitem', { name: 'Tidy lines only' }).count(), 1, 'a class diagram has Tidy lines only')
     await page.keyboard.press('Escape')
     await arrangeButton.click()
     await eventually(async () => {

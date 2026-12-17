@@ -140,3 +140,73 @@ describe('tidyEnds', () => {
     expect(better).toBeGreaterThan(18)
   }, 60_000)
 })
+
+/* =========================
+   Class diagrams
+   ========================= */
+
+// A class diagram of random classes and lines, some with numbers and roles at their ends, arranged the way the app arranges one.
+function classDiagram(n: number, seed: number) {
+  let s = seed * 7919 + n
+  const next = () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296
+  const pick = (m: number) => Math.floor(next() * m)
+  const kinds = ['association', 'generalisation', 'aggregation', 'composition', 'dependency', 'association'] as const
+  const boxes: ArrangeBox[] = Array.from({ length: n }, (_, i) => ({ id: `c${i}`, type: 'class', x: 0, y: 0, width: 160 + pick(3) * 20, height: 80 + pick(6) * 20 }))
+  const links: ArrangeLink[] = []
+  for (let i = 1; i < n; i++) links.push({ from: `c${pick(i)}`, to: `c${i}`, type: kinds[pick(6)] })
+  for (let i = 0; i < Math.floor(n * 0.35); i++) {
+    const [a, b] = [pick(n), pick(n)]
+    if (a !== b && !links.some((l) => (l.from === `c${a}` && l.to === `c${b}`) || (l.from === `c${b}` && l.to === `c${a}`))) links.push({ from: `c${a}`, to: `c${b}`, type: kinds[pick(6)] })
+  }
+  const rects: Record<string, Rect> = {}
+  for (const p of planArrange('class', boxes, links)!) rects[p.id] = { x: p.x, y: p.y, width: p.width ?? boxes.find((b) => b.id === p.id)!.width, height: p.height ?? boxes.find((b) => b.id === p.id)!.height }
+  const lines = links.map((l, i) => line(`l${i}`, l.from, l.to, rects, {
+    label: next() < 0.5 ? { width: 40 + pick(60), height: 20 } : undefined,
+    texts: next() < 0.5 ? { from: { size: 16, multiplicity: '1' }, to: { size: 16, multiplicity: '0..*', role: 'items' } } : undefined,
+  }))
+  return { rects, lines }
+}
+
+describe('Tidy on class diagrams', () => {
+  it('never leaves a diagram worse, and does better on most', async () => {
+    let before = 0
+    let after = 0
+    let better = 0
+    for (const n of [10, 16]) {
+      for (let seed = 1; seed <= 10; seed++) {
+        const { rects, lines } = classDiagram(n, seed)
+        const was = problems(lines, rects)
+        const tidied = applied(lines, await tidyEnds(lines, rects))
+        const now = problems(tidied, rects)
+        expect(now.lineThroughBox).toBeLessThanOrEqual(was.lineThroughBox)
+        expect(now.endOnCorner).toBe(0)
+        before += was.crossings
+        after += now.crossings
+        if (now.crossings < was.crossings) better++
+      }
+    }
+    expect(after).toBeLessThan(before * 0.7)
+    expect(better).toBeGreaterThan(9)
+  }, 60_000)
+
+  it('has nothing more to change when it is used again', async () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const { rects, lines } = classDiagram(12, seed)
+      expect(await tidyEnds(applied(lines, await tidyEnds(lines, rects)), rects)).toEqual({})
+    }
+  }, 60_000)
+  it('moves a line end so the numbers of two lines on one side of a class do not crowd', async () => {
+    const rects = { a: box(410, 70, 285, 155), b: box(800, 60, 263, 210), c: box(1200, 80, 191, 130), d: box(60, 440, 198, 130), e: box(60, 70, 249, 150), f: box(60, 300, 200, 57), g: box(320, 440, 160, 170) }
+    const number = (size: number, text: string) => ({ size, multiplicity: text })
+    const lines = [
+      line('holds', 'a', 'b', rects, { label: { width: 38, height: 16 }, texts: { from: number(12, '1'), to: number(0, '0..120') } }),
+      line('copied', 'b', 'c', rects, { label: { width: 74, height: 16 }, texts: { from: number(0, '0..*'), to: number(12, '0..1') } }),
+      line('built', 'e', 'a', rects, { label: { width: 68, height: 16 } }),
+      line('keeps', 'd', 'b', rects, { label: { width: 38, height: 16 }, texts: { from: number(12, '1'), to: number(0, '0..120') } }),
+    ]
+    const ends = await tidyEnds(lines, rects)
+    expect(Object.keys(ends).length).toBeGreaterThan(0)
+    expect(await tidyEnds(applied(lines, ends), rects)).toEqual({})
+  })
+})
+

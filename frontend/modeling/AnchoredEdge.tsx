@@ -149,8 +149,8 @@ export default function AnchoredEdge({ id, source, target, data, selected: picke
   // The role and the multiplicity at each end are a little way along the line from it, on either side of it: the multiplicity on one
   // side, and the role on the other. Each text is placed by its edge, so it clears the end shape and the line, whatever its length.
   const endTexts = [
-    ...endTextPlaces(start, corners[0] ?? end, look.start === 'none' ? 0 : size, relationship.fromMultiplicity, relationship.fromRole).map((t) => ({ ...t, key: `start-${t.key}` })),
-    ...endTextPlaces(end, corners[corners.length - 1] ?? start, look.end === 'none' ? 0 : size, relationship.toMultiplicity, relationship.toRole).map((t) => ({ ...t, key: `end-${t.key}` })),
+    ...endTextPlaces(start, corners[0] ?? end, look.start === 'none' ? 0 : size, relationship.fromMultiplicity, relationship.fromRole, [start, ...corners, end]).map((t) => ({ ...t, key: `start-${t.key}` })),
+    ...endTextPlaces(end, corners[corners.length - 1] ?? start, look.end === 'none' ? 0 : size, relationship.toMultiplicity, relationship.toRole, [start, ...corners, end]).map((t) => ({ ...t, key: `end-${t.key}` })),
   ]
   // The line stops halfway into a filled or hollow shape, where the shape is wider than the line. An open arrow has
   // no inside, so its line goes to the tip.

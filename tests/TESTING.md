@@ -8,6 +8,7 @@ Use the smallest test suite that covers the changes. Run the full suite before m
 | Quick | `npm run test:e2e:quick` |
 | Targeted | `npm run test:e2e -- --only sequence,export` |
 | Full | `npm run test:e2e` |
+| Drawing quality | `node tests/e2e/baseline.mjs` (after `npm run build`) |
 
 ## E2E options
 

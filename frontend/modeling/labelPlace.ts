@@ -13,16 +13,32 @@ export const endTextSize = (text: string) => ({ width: text.length * END_TEXT_CH
 
 // The role and the multiplicity at an end are a little way along the line from it, on either side of it: the multiplicity on one side, and
 // the role on the other. Each text is placed by its middle, far enough out that it clears the end shape and the line, whatever its length.
-export function endTextPlaces(at: Point, towards: Point, shapeSize: number, multiplicity?: string, role?: string) {
+// When the whole route is given, a text that would lie on a later part of it goes to the other side of the line, or a little further along.
+export function endTextPlaces(at: Point, towards: Point, shapeSize: number, multiplicity?: string, role?: string, route?: Point[]) {
   const length = Math.hypot(towards.x - at.x, towards.y - at.y) || 1
   const d = { x: (towards.x - at.x) / length, y: (towards.y - at.y) / length }
-  const place = (key: 'multiplicity' | 'role', text: string, side: 1 | -1) => {
+  const spot = (text: string, side: 1 | -1, more: number) => {
     const { width, height } = endTextSize(text)
-    const along = shapeSize + END_TEXT_GAP + (Math.abs(d.x) * width) / 2 + (Math.abs(d.y) * height) / 2
+    const along = shapeSize + END_TEXT_GAP + more + (Math.abs(d.x) * width) / 2 + (Math.abs(d.y) * height) / 2
     const aside = END_TEXT_GAP + (Math.abs(d.y) * width) / 2 + (Math.abs(d.x) * height) / 2
-    return { key, text, x: at.x + d.x * along - d.y * aside * side, y: at.y + d.y * along + d.x * aside * side }
+    return { x: at.x + d.x * along - d.y * aside * side, y: at.y + d.y * along + d.x * aside * side, width, height }
   }
-  return [...(multiplicity ? [place('multiplicity', multiplicity, 1)] : []), ...(role ? [place('role', role, -1)] : [])]
+  const lies = (p: ReturnType<typeof spot>, taken?: ReturnType<typeof spot>) =>
+    (!!route && crossesBox(route, { x: p.x - p.width / 2 - END_TEXT_GAP, y: p.y - p.height / 2 - END_TEXT_GAP, width: p.width + END_TEXT_GAP * 2, height: p.height + END_TEXT_GAP * 2 })) ||
+    (!!taken && Math.abs(p.x - taken.x) < (p.width + taken.width) / 2 && Math.abs(p.y - taken.y) < (p.height + taken.height) / 2)
+  const place = (key: 'multiplicity' | 'role', text: string, side: 1 | -1, taken?: ReturnType<typeof spot>) => {
+    for (const more of [0, 10, 20]) {
+      for (const s of [side, side === 1 ? -1 : 1] as const) {
+        const p = spot(text, s, more)
+        if (!lies(p, taken)) return { key, text, x: p.x, y: p.y, side: s, spot: p }
+      }
+    }
+    const p = spot(text, side, 0)
+    return { key, text, x: p.x, y: p.y, side, spot: p }
+  }
+  const first = multiplicity ? place('multiplicity', multiplicity, 1) : undefined
+  const second = role ? place('role', role, first ? (first.side === 1 ? -1 : 1) : -1, first?.spot) : undefined
+  return [first, second].flatMap((t) => (t ? [{ key: t.key, text: t.text, x: t.x, y: t.y }] : []))
 }
 
 

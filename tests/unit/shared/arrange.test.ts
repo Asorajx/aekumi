@@ -481,4 +481,13 @@ describe('planArrange, lines with names', () => {
     const plan = planArrange('architecture', boxes, [{ ...link('a', 'b', 'uses'), label }])!
     expect(at(plan, 'b').x - (at(plan, 'a').x + 160)).toBeGreaterThanOrEqual(labelSize(label).width)
   })
+
+  it('leaves more room when the line has numbers or roles at its ends', () => {
+    const boxes = [box('a', 'class', 0, 0), box('b', 'class', 400, 0)]
+    const gap = (ends?: { width: number; height: number }) => {
+      const plan = planArrange('class', boxes, [{ ...link('a', 'b', 'association'), label: 'keeps', ends }])!
+      return at(plan, 'b').x - (at(plan, 'a').x + 160)
+    }
+    expect(gap({ width: 70, height: 32 })).toBeGreaterThanOrEqual(gap() + 70)
+  })
 })

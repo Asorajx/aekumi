@@ -304,8 +304,8 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
       const look = lineOf(r)
       const size = 10 + look.width * 2
       const texts = [
-        ...endTextPlaces(route[0], route[1], look.start === 'none' ? 0 : size, r.fromMultiplicity, r.fromRole),
-        ...endTextPlaces(route[route.length - 1], route[route.length - 2], look.end === 'none' ? 0 : size, r.toMultiplicity, r.toRole),
+        ...endTextPlaces(route[0], route[1], look.start === 'none' ? 0 : size, r.fromMultiplicity, r.fromRole, route),
+        ...endTextPlaces(route[route.length - 1], route[route.length - 2], look.end === 'none' ? 0 : size, r.toMultiplicity, r.toRole, route),
       ]
       for (const t of texts) {
         const { width, height } = endTextSize(t.text)
@@ -797,13 +797,23 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
 
   // Arrange puts the boxes in order by their lines: all of them, or only the picked ones when several are picked. The others stay where they are.
   // Lines let go of the places they were put on at the boxes that moved. If the layout cannot be worked out, nothing changes.
-  // On an architecture diagram, arranging the whole diagram also tidies the lines for the new layout, as one undo step.
+  // On an architecture or class diagram, arranging the whole diagram also tidies the lines for the new layout, as one undo step.
   const arrangeable = nodes.filter((n) => n.type !== 'suggested')
   const [direction, setDirection] = useArrangeDirection(diagram.type)
   const [tidying, setTidying] = useState(false)
+  const tidiable = diagram.type === 'architecture' || diagram.type === 'class'
 
   // The boxes as drawn, with the sizes they have been measured at.
   const drawnBoxes = () => Object.fromEntries(arrangeable.filter((n) => n.measured?.width && n.measured?.height).map((n) => [n.id, { x: n.position.x, y: n.position.y, width: n.measured!.width!, height: n.measured!.height! }]))
+
+  // The numbers and roles at the two ends of a line, with the room the end shape takes.
+  const endTexts = (d: DrawnLine): TidyLine['texts'] => {
+    const look = lineOf(d)
+    const size = 10 + look.width * 2
+    const from = d.fromMultiplicity || d.fromRole ? { size: look.start === 'none' ? 0 : size, multiplicity: d.fromMultiplicity, role: d.fromRole } : undefined
+    const to = d.toMultiplicity || d.toRole ? { size: look.end === 'none' ? 0 : size, multiplicity: d.toMultiplicity, role: d.toRole } : undefined
+    return from || to ? { from, to } : undefined
+  }
 
   // The lines Tidy works on. A line has the ends it would have after the changes in `patch`, which are the ends Arrange lets go of.
   const tidyLinesFor = (boxes: ReturnType<typeof drawnBoxes>, patch: Record<string, LineLook> = {}): TidyLine[] =>
@@ -814,6 +824,7 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
         id: d.id, fromId: d.from, toId: d.to, from: boxes[d.from], to: boxes[d.to], fromAnchor: d.fromAnchor ?? d.drawnFrom, toAnchor: d.toAnchor ?? d.drawnTo,
         manual: d.elbowAt !== undefined || d.elbowOut !== undefined || !!d.bends?.length, plain: d.elbow === false, at: d.elbowAt, out: d.elbowOut, bends: d.bends,
         kept: d.labelAt !== undefined, label: text ? labelSize(text, d.labelWidth) : undefined,
+        texts: endTexts(d),
       }
     })
 
@@ -836,11 +847,19 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
     const used = pickedBoxes >= 2 ? arrangeable.filter((n) => n.selected) : arrangeable
     const sizeOf = (n: Node) => ({ id: n.id, type: elements[n.id].type, x: n.position.x, y: n.position.y, width: n.measured?.width ?? Number.NaN, height: n.measured?.height ?? Number.NaN })
     const stay = pickedBoxes >= 2 ? arrangeable.filter((n) => !n.selected).map(sizeOf) : []
-    const plan = planArrange(diagram.type, used.map(sizeOf), Object.values(relationships), chosen ?? direction, stay)
-    if (!plan) return showToast('Could not arrange the diagram. Nothing was changed.')
     const looks = Object.fromEntries(Object.values(lines).filter((l) => l.diagramId === diagramId).map((l) => [l.relationshipId, l]))
+    // The numbers and roles at the ends of a line need room between its boxes, as well as its name.
+    const endsRoom = (l: Pick<DrawnLine, 'fromMultiplicity' | 'fromRole' | 'toMultiplicity' | 'toRole'>) => {
+      const widest = (...texts: (string | undefined)[]) => Math.max(0, ...texts.map((t) => (t ? endTextSize(t).width : 0)))
+      const tallest = (...texts: (string | undefined)[]) => (texts.some(Boolean) ? endTextSize('').height : 0)
+      const width = widest(l.fromMultiplicity, l.fromRole) + widest(l.toMultiplicity, l.toRole)
+      return width ? { width, height: tallest(l.fromMultiplicity, l.fromRole) + tallest(l.toMultiplicity, l.toRole) } : undefined
+    }
+    const links = Object.values(relationships).map((r) => ({ ...r, ends: endsRoom(r) }))
+    const plan = planArrange(diagram.type, used.map(sizeOf), links, chosen ?? direction, stay)
+    if (!plan) return showToast('Could not arrange the diagram. Nothing was changed.')
     const released = releaseEnds(Object.values(relationships), looks, new Set(plan.map((p) => p.id)))
-    if (diagram.type !== 'architecture' || pickedBoxes >= 2) return arrangeNodes(diagramId, plan, released)
+    if (!tidiable || pickedBoxes >= 2) return arrangeNodes(diagramId, plan, released)
     const boxes = drawnBoxes()
     for (const p of plan) if (boxes[p.id]) boxes[p.id] = { ...boxes[p.id], x: p.x, y: p.y, ...(p.width === undefined ? {} : { width: p.width }), ...(p.height === undefined ? {} : { height: p.height }) }
     return tidyThen(boxes, released, (ends) => arrangeNodes(diagramId, plan, released, ends))
@@ -857,7 +876,7 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
       { label: 'Top to bottom', checked: direction === 'TB', onSelect: () => arrangeDiagram('TB') },
       { label: 'Left to right', checked: direction === 'LR', onSelect: () => arrangeDiagram('LR') },
     ],
-    diagram.type === 'architecture' ? [{ label: 'Tidy lines only', onSelect: tidyLines }] : [],
+    tidiable ? [{ label: 'Tidy lines only', onSelect: tidyLines }] : [],
   )
 
   // Match size gives the picked boxes the widest width or tallest height among them, and Reset size lets them fit their content again.

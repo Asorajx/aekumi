@@ -2,7 +2,7 @@ import type { Anchor } from '../../shared/schema'
 import { endpoints, SIDES, SLOTS } from './anchors'
 import type { Point, Rect } from './anchors'
 import { crossesBox, routeBetween } from './keepEnds'
-import { placeLabels } from './labelPlace'
+import { endTextPlaces, endTextSize, placeLabels } from './labelPlace'
 import { lengthTogether, planEnds, timesCrossing } from './planEnds'
 import type { PlanLine } from './planEnds'
 
@@ -15,8 +15,11 @@ import type { PlanLine } from './planEnds'
 // placed by hand is left exactly as it is, and so is every box. What it finds is kept only when it is a clear gain, so a diagram that is already fine is not touched.
 // The ends it picks are stored like ends drawn by hand, so a second Tidy has nothing more to change. The search is the same each time.
 
+// The numbers and roles at the end of a line, with the room its end shape takes.
+export type EndText = { size: number; multiplicity?: string; role?: string }
+
 // A line to tidy. Its ends are the ones that were stored, by hand or by an earlier Tidy. Kept is a line whose name was placed by hand.
-export type TidyLine = PlanLine & { bends?: Point[]; kept?: boolean; label?: { width: number; height: number } }
+export type TidyLine = PlanLine & { bends?: Point[]; kept?: boolean; label?: { width: number; height: number }; texts?: { from?: EndText; to?: EndText } }
 export type Ends = Record<string, { drawnFrom?: Anchor; drawnTo?: Anchor }>
 
 // What each problem costs. Going through a box comes first, then running along the edge of one, then running right beside one, then lines on each other, then
@@ -74,6 +77,22 @@ const grown = (r: Rect, by: number): Rect => ({ x: r.x - by, y: r.y - by, width:
 const blocked = (route: Point[], l: TidyLine, boxes: Record<string, Rect>) =>
   Object.entries(boxes).reduce((sum, [id, box]) => (id === l.fromId || id === l.toId ? sum : sum + (crossesBox(route, box) ? THROUGH : crossesBox(route, grown(box, TOUCHING)) ? ALONG_EDGE : crossesBox(route, grown(box, ROOM)) ? BESIDE : 0)), 0)
 
+// The room the numbers and roles at the two ends of a line take when it is drawn along this route.
+function endTextRects(l: TidyLine, route: Point[]): Rect[] {
+  if (!l.texts) return []
+  const at = (e: EndText | undefined, from: Point, towards: Point) => (e ? endTextPlaces(from, towards, e.size, e.multiplicity, e.role, route) : [])
+  return [...at(l.texts.from, route[0], route[1]), ...at(l.texts.to, route[route.length - 1], route[route.length - 2])].map((t) => {
+    const { width, height } = endTextSize(t.text)
+    return { x: t.x - width / 2, y: t.y - height / 2, width, height }
+  })
+}
+
+const meet = (a: Rect, b: Rect, room = 0) => a.x - room < b.x + b.width && b.x < a.x + a.width + room && a.y - room < b.y + b.height && b.y < a.y + a.height + room
+
+// What the numbers and roles of a line cost for sitting on a box the line does not join.
+const writtenOnBox = (texts: Rect[], l: TidyLine, boxes: Record<string, Rect>) =>
+  texts.reduce((sum, t) => (Object.entries(boxes).some(([id, b]) => id !== l.fromId && id !== l.toId && meet(t, b, NAME_ROOM)) ? sum + NAME_ON_BOX : sum), 0)
+
 const around = (route: Point[]) => ({ x0: Math.min(...route.map((p) => p.x)), x1: Math.max(...route.map((p) => p.x)), y0: Math.min(...route.map((p) => p.y)), y1: Math.max(...route.map((p) => p.y)) })
 const apart = (a: ReturnType<typeof around>, b: ReturnType<typeof around>) => a.x1 < b.x0 || b.x1 < a.x0 || a.y1 < b.y0 || b.y1 < a.y0
 
@@ -98,6 +117,12 @@ function trouble(lines: TidyLine[], boxes: Record<string, Rect>, { routes }: Dra
   const named = lines.flatMap((l, i) => (l.label ? [{ id: l.id, route: routes[i], size: l.label, at: undefined }] : []))
   const spots = placeLabels(named, Object.values(boxes))
   const rects = named.map((n) => ({ id: n.id, rect: { x: spots[n.id].x - n.size.width / 2, y: spots[n.id].y - n.size.height / 2, width: n.size.width, height: n.size.height } }))
+  // The numbers and roles at the ends of lines are kept clear of the other boxes and lines too.
+  const written = lines.flatMap((l, i) => endTextRects(l, routes[i]).map((rect) => ({ line: i, rect })))
+  written.forEach(({ line, rect }, k) => {
+    if (writtenOnBox([rect], lines[line], boxes)) total += NAME_ON_BOX
+    else if (written.slice(k + 1).some((o) => o.line !== line && meet(rect, o.rect, NAME_ROOM * 3)) || routes.some((r, j) => j !== line && crossesBox(r, grown(rect, NAME_ROOM)))) total += HARD_TO_READ
+  })
   rects.forEach(({ id, rect }, i) => {
     const hit = (b: Rect) => rect.x < b.x + b.width && b.x < rect.x + rect.width && rect.y < b.y + b.height && b.y < rect.y + rect.height
     const nearBox = (b: Rect) => rect.x - NAME_ROOM < b.x + b.width && b.x < rect.x + rect.width + NAME_ROOM && rect.y - NAME_ROOM < b.y + b.height && b.y < rect.y + rect.height + NAME_ROOM
@@ -125,7 +150,7 @@ function turns() {
   }
 }
 
-type Choice = { from: Anchor; to: Anchor; route: Point[]; area: ReturnType<typeof around>; blocked: number }
+type Choice = { from: Anchor; to: Anchor; route: Point[]; area: ReturnType<typeof around>; blocked: number; texts: Rect[] }
 
 // A small random generator, so the same diagram always gives the same result.
 function random(seed: number) {
@@ -136,13 +161,10 @@ function random(seed: number) {
 // Every way the ends of a line that are free can go, with the ones that go through a box or are long put last, and the best few kept.
 function choicesFor(l: TidyLine, i: number, boxes: Record<string, Rect>, now: Drawn): Choice[] {
   const was = now.ends[i]
-  const make = (from: Anchor, to: Anchor, route: Point[]): Choice => ({
-    from,
-    to,
-    route,
-    area: around(route),
-    blocked: blocked(route, l, boxes),
-  })
+  const make = (from: Anchor, to: Anchor, route: Point[]): Choice => {
+    const texts = endTextRects(l, route)
+    return { from, to, route, area: around(route), blocked: blocked(route, l, boxes) + writtenOnBox(texts, l, boxes), texts }
+  }
   const current = make(was.from, was.to, now.routes[i])
   if (fixed(l) || (l.fromAnchor && l.toAnchor)) return [current]
   const length = (route: Point[]) => route.slice(1).reduce((sum, p, k) => sum + Math.abs(p.x - route[k].x) + Math.abs(p.y - route[k].y), 0)
@@ -169,6 +191,7 @@ async function search(lines: TidyLine[], choices: Choice[][], seed: number, turn
       const other = choices[j][picked[j]]
       work++
       if (!apart(c.area, other.area)) sum += clash(c.route, other.route)
+      if (c.texts.some((t) => other.texts.some((o) => meet(t, o, NAME_ROOM * 3)) || crossesBox(other.route, grown(t, NAME_ROOM))) || other.texts.some((t) => crossesBox(c.route, grown(t, NAME_ROOM)))) sum += HARD_TO_READ
       const [x, y] = [other.from, other.to]
       if (lines[i].fromId === lines[j].fromId && c.from.side === x.side && Math.abs(c.from.offset - x.offset) < 0.1) sum += MEETING
       if (lines[i].fromId === lines[j].toId && c.from.side === y.side && Math.abs(c.from.offset - y.offset) < 0.1) sum += MEETING

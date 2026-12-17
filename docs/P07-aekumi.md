@@ -37,7 +37,7 @@ A Scrumban board sits beside the model, and each task can be linked to the eleme
 | Shared Model | Each class, container or actor is defined once and can appear on any diagram that suits it. |
 | Five Diagram Types | Class, architecture, use case, sequence and wireframe diagrams, with diagrams that can be filled in from a use case. |
 | Direct Editing | Names, attributes and lines are edited on the diagram. Lines can be bent by hand, boxes line up with guides, can be aligned, distributed and grouped, and every change can be undone. |
-| Automatic Arrangement | Arrange puts a whole diagram, or the boxes picked, in order, and keeps lines apart and off other boxes. Hand-set line ends and bends are kept. |
+| Automatic Arrangement | Arrange puts a whole diagram, or the boxes picked, in order, and keeps lines apart and off other boxes. On architecture and class diagrams it also tidies the lines. Hand-set line ends, bends and names are kept. |
 | Scrumban Board | Tasks move from Backlog to Done and link to the elements they build. |
 | Templates | A project, diagram or element can be copied out as JSON text, changed by hand or by an AI, and pasted back. |
 | Export | Diagrams can be saved as PNG, JPEG or SVG images. |
@@ -89,6 +89,7 @@ The current implementation does not provide:
 | FR-26 | Choose a line's style (straight or elbow), and name a line by typing on it. Names are placed clear of boxes and other names. |
 | FR-27 | Draw use case lines straight to begin with, keeping any style set by hand. |
 | FR-28 | Arrange a use case diagram with the actors outside the system boundary and the use cases in the order that keeps actor lines apart. |
+| FR-29 | Tidy the lines of an architecture or class diagram, either together with Arrange or on their own without moving any box, as one undo step. Ends, bends and names placed by hand stay as they are. |
 
 ### 3.2 Non-Functional Requirements
 
@@ -160,17 +161,19 @@ Each feature was added together with its tests and its section of the user manua
 
 From version 0.2.0, changes to automatic layout were measured first. A baseline script builds class, architecture and use case diagrams of several sizes, arranges, distributes and drags them in the real app, and counts the problems in what is drawn. A change was kept only when the counts did not get worse, and the limits were set from what the code did at each step. The work was split into small commits, each checked on its own copy of the project.
 
+Tidy was measured the same way before it was built. On random architecture diagrams of 8, 14 and 22 boxes, choosing line ends alone cut crossings from 1.2 to 0.1, from 3.8 to 1.1 and from 11.7 to 5.1, and no diagram got worse. It was then run on a copy of a real project, and on 240 random diagrams that mixed in hand-placed ends, bends and names. Class diagrams were measured next, and Tidy cut crossings from 2.3 to 0.8 on 10 classes, from 4.9 to 2.6 on 16 and from 17.7 to 9.5 on 24, with none worse. Sequence diagrams lay themselves out with straight messages, so they need no Tidy, and use case diagrams use straight lines, where choosing ends only trades crossings for lines through boxes.
+
 GitHub Actions runs type-checking, the build and the unit tests on Windows for every push and pull request. The end-to-end test needs a real app window, so it is run by hand before a release. Releases are made by pushing a version tag, which builds the installer and attaches it to a draft release that is published by hand.
 
 ## 6. Testing & Findings
 
-Aekumi has 1,034 unit tests and an end-to-end test of 19 sections with 824 checks, all passing. A separate baseline check measures the quality of drawn diagrams.
+Aekumi has 1,045 unit tests and an end-to-end test of 19 sections with 825 checks, all passing. A separate baseline check measures the quality of drawn diagrams.
 
 The unit tests cover the model, undo history, connection rules, templates, arrangement, alignment, grouping, line routing, export and the derived diagrams. The template guide's example is checked by the tests, so it cannot go out of date.
 
 The end-to-end test opens the real app and works through each area: creating and saving projects, drawing every diagram type, the board, templates, export, crash recovery, failed writes, settings and the home screen. It also checks that a project file dropped onto the home screen opens.
 
-The baseline check counts, on generated diagrams, boxes that overlap or nearly touch, names on boxes or bends, lines through boxes, lines lying on each other, crossings and ends on corners, in the opened, arranged, distributed and dragged states. Results from the use case measurements showed the largest change: on a diagram of 40 use cases, lines through boxes fell from 202 to 65 and crossings from 436 to 210 after Arranging.
+The baseline check counts, on generated diagrams, boxes that overlap or nearly touch, names on boxes or bends, lines through boxes, lines lying on each other, crossings and ends on corners, in the opened, arranged, tidied, distributed and dragged states. It also times Tidy on diagrams of 100 and 300 boxes while sampling how long the screen takes to redraw. Tidy took about one second on 100 boxes and about 8 seconds on 300, with the slowest redraw under 0.2 seconds. Results from the use case measurements showed the largest change: on a diagram of 40 use cases, lines through boxes fell from 202 to 65 and crossings from 436 to 210 after Arranging.
 
 The automated tests are in [tests/unit](../tests/unit), [tests/e2e/smoke.mjs](../tests/e2e/smoke.mjs) and [tests/e2e/baseline.mjs](../tests/e2e/baseline.mjs). See [TESTING.md](../tests/TESTING.md) for how to run them.
 
@@ -198,6 +201,7 @@ The automated tests are in [tests/unit](../tests/unit), [tests/e2e/smoke.mjs](..
 | Lines drawn across a diagram crossed each other and ran through boxes, and some ended at a box corner, after boxes were arranged or moved. | The layout was measured first with a baseline script. Line ends, bends and distances are then chosen by a search that avoids boxes and other lines, and the limits are lowered as the counts fall. |
 | A change to Arrange or Distribute could move boxes the user had not picked, or undo a line end placed by hand. | Boxes not picked never move, picked boxes keep 40 units from them, and only ends the app placed itself are cleared when arranging. |
 | Dragging a box in a large diagram was slow, because every line was planned again on every step. | Only lines that changed are redrawn, and a drag step that leaves every box where it was is skipped. |
+| After Tidy, one line ran along the edge of a box it did not join, and a line name sat on a box. | Running along an edge now costs almost as much as going through a box, names keep a small gap from boxes, and the limits are checked on random diagrams and a real project. |
 | An end-to-end check failed about half the time. | The check clicked a button outside the visible canvas. It now brings the diagram into view first, and the check itself is unchanged. |
 | The database module is a native file that cannot run from inside the app's packed archive. | It is unpacked next to the archive, and only the Windows build of it is shipped. |
 
@@ -219,7 +223,9 @@ The automated tests are in [tests/unit](../tests/unit), [tests/e2e/smoke.mjs](..
   - Start a new project from a template.
 - **Diagrams**
   - Arrange use case diagrams with the system boundary as part of the layout when only some use cases are inside it.
-  - Add a Tidy command that arranges and distributes a whole diagram in one step.
+  - Tidy only the picked boxes, and use case diagrams.
+  - Choose box positions by how their lines connect, so fewer lines cross and bend.
+  - Run Tidy in a background thread so very large diagrams are quicker.
   - Allow boxes inside boxes.
 - **Navigation**
   - Add a clearer way back to the home screen from an open project.

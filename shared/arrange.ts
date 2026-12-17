@@ -17,7 +17,8 @@ import type { DiagramType, Element, ElementType, LineLook, RelationshipType } fr
 // have no lines, so they go in rows below the rest. The group keeps its top left corner.
 
 export type ArrangeBox = { id: string; type: ElementType; x: number; y: number; width: number; height: number }
-export type ArrangeLink = { from: string; to: string; type: RelationshipType; label?: string }
+// Ends is the room the numbers and roles at the two ends of the line need, which is kept between the boxes as well as the name.
+export type ArrangeLink = { from: string; to: string; type: RelationshipType; label?: string; ends?: { width: number; height: number } }
 // A place, and for a boundary the size it now needs. A box with no size here keeps the one it has.
 export type Placed = { id: string; x: number; y: number; width?: number; height?: number }
 
@@ -35,10 +36,13 @@ const up = (value: number) => Math.ceil(value / STEP) * STEP
 const finite = (b: ArrangeBox) => [b.x, b.y, b.width, b.height].every(Number.isFinite)
 
 // The line as an edge for the layout. What is inherited or realised comes first.
-const edgeOf = (l: ArrangeLink): LayoutEdge => ({
-  ...(PARENT_FIRST.includes(l.type) ? { from: l.to, to: l.from } : { from: l.from, to: l.to }),
-  ...(l.label ? { label: labelSize(l.label) } : {}),
-})
+const edgeOf = (l: ArrangeLink): LayoutEdge => {
+  const name = l.label ? labelSize(l.label) : { width: 0, height: 0 }
+  return {
+    ...(PARENT_FIRST.includes(l.type) ? { from: l.to, to: l.from } : { from: l.from, to: l.to }),
+    ...(l.label || l.ends ? { label: { width: name.width + (l.ends?.width ?? 0), height: name.height + (l.ends?.height ?? 0) } } : {}),
+  }
+}
 
 const sized = (b: ArrangeBox): LayoutBox => ({ id: b.id, width: b.width, height: b.height })
 

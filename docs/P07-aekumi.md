@@ -88,7 +88,7 @@ The current implementation does not provide:
 | FR-25 | Choose where line ends meet a box. Ends placed by hand stay where they are when the diagram is arranged. |
 | FR-26 | Choose a line's style (straight or elbow), and name a line by typing on it. Names are placed clear of boxes and other names. |
 | FR-27 | Draw use case lines straight to begin with, keeping any style set by hand. |
-| FR-28 | Arrange a use case diagram with the actors outside the system boundary and the use cases in the order that keeps actor lines apart. |
+| FR-28 | Arrange a use case diagram with the actors outside the system boundary and the use cases lined up in columns with equal gaps, in the order that keeps lines apart. A single system boundary takes every use case and is made to fit them. |
 | FR-29 | Tidy the lines of an architecture or class diagram, either together with Arrange or on their own without moving any box, as one undo step. Ends, bends and names placed by hand stay as they are. |
 
 ### 3.2 Non-Functional Requirements
@@ -222,7 +222,7 @@ The automated tests are in [tests/unit](../tests/unit), [tests/e2e/smoke.mjs](..
   - Pin favourite projects to the top of the recent list.
   - Start a new project from a template.
 - **Diagrams**
-  - Arrange use case diagrams with the system boundary as part of the layout when only some use cases are inside it.
+  - Store which system boundary each use case belongs to, so Arrange can keep that when there are several boundaries.
   - Tidy only the picked boxes, and use case diagrams.
   - Choose box positions by how their lines connect, so fewer lines cross and bend.
   - Run Tidy in a background thread so very large diagrams are quicker.

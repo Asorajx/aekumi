@@ -442,7 +442,9 @@ export function planEnds(lines: PlanLine[], boxes: Record<string, Rect>, frames:
     if (hits(first, l) === 0) continue
     // A straight line also counts the lines it would cross, so it does not leave one box only to cross several lines.
     const others = l.plain ? lines.filter((o) => o.id !== l.id && o.fromId !== o.toId).map((o) => routeBetween(o.from, o.to, plan[o.id]?.from ?? o.fromAnchor ?? null, plan[o.id]?.to ?? o.toAnchor ?? null, !o.plain, o.at, o.out)) : []
-    const score = (points: Point[]) => hits(points, l) * 1000 + (points.length - 2) * 10 + others.reduce((sum, o) => sum + timesCrossing(points, o) * CROSSING, 0)
+    // Of straight lines that are as good in every other respect, the shorter one wins, so an end does not go to a far side for nothing.
+    const length = (points: Point[]) => points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - points[i].x, p.y - points[i].y), 0)
+    const score = (points: Point[]) => hits(points, l) * 1000 + (points.length - 2) * 10 + others.reduce((sum, o) => sum + timesCrossing(points, o) * CROSSING, 0) + (l.plain ? length(points) * 0.01 : 0)
     let best: { score: number; from: Anchor | null; to: Anchor | null; at?: number; out?: number } = { score: score(first), from: nowFrom, to: nowTo }
     const seen = new Map<string, number[]>()
     const tried: { a: Anchor; b: Anchor }[] = []

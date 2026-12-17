@@ -276,6 +276,37 @@ describe('planArrange, use case diagram', () => {
     expect(inside(sizeOf(boxes, plan, 'order'), shop)).toBe(true)
   })
 
+  it('does not move the diagram when it is arranged again, whatever size the actor is', () => {
+    const start = [box('a', 'actor', 80, 60, 45, 90), box('f', 'system_boundary', 210, 60, 400, 300), box('c1', 'use_case', 260, 100), box('c2', 'use_case', 260, 220)]
+    const links = [link('a', 'c1', 'association'), link('a', 'c2', 'association')]
+    const once = start.map((b) => ({ ...b, ...at(planArrange('usecase', start, links), b.id) }))
+    const twice = once.map((b) => ({ ...b, ...at(planArrange('usecase', once, links), b.id) }))
+    expect(twice.map((b) => [b.x, b.y])).toEqual(once.map((b) => [b.x, b.y]))
+  })
+
+  it('puts every use case inside the boundary when there is only one, and makes it fit them', () => {
+    const outside = [box('report', 'use_case', 900, 600, 160, 60), box('audit', 'use_case', 1200, 100, 200, 60)]
+    const boxes = [...all, ...outside]
+    const plan = planArrange('usecase', boxes, [...links, link('ship', 'report', 'include'), link('report', 'audit', 'include')])!
+    const shop = sizeOf(boxes, plan, 'shop')
+    for (const c of [...cases, ...outside]) expect(inside(sizeOf(boxes, plan, c.id), shop)).toBe(true)
+    for (const a of actors) expect(touching(sizeOf(boxes, plan, a.id), shop)).toBe(false)
+    const right = Math.max(...[...cases, ...outside].map((c) => sizeOf(boxes, plan, c.id).x + sizeOf(boxes, plan, c.id).width))
+    expect(shop.x + shop.width - right).toBeLessThanOrEqual(60)
+  })
+
+  it('lines up the use cases in columns with equal gaps', () => {
+    const many = ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => box(id, 'use_case', 100 + (i % 2) * 37, 100 + i * 43, 120 + i * 10, 60))
+    const boxes = [box('who', 'actor', 0, 0, 60, 100), ...many, frame]
+    const plan = planArrange('usecase', boxes, many.map((m) => link('who', m.id, 'association')))!
+    const placed = many.map((m) => sizeOf(boxes, plan, m.id))
+    const column = placed.slice().sort((p, q) => p.y - q.y)
+    const gaps = column.slice(1).map((r, i) => r.y - (column[i].y + column[i].height))
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(10)
+    const middles = placed.map((r) => r.x + r.width / 2)
+    expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(10)
+  })
+
   it('arranges use cases with no boundary and actors with no lines', () => {
     const boxes = [box('lonely', 'actor', 0, 0, 60, 100), ...cases]
     const plan = planArrange('usecase', boxes, [link('order', 'pay', 'include')])!
@@ -330,7 +361,7 @@ describe('planArrange, use case diagram', () => {
 
   it('places a boundary with nothing in it below the rest, at the size it has', () => {
     const empty = box('spare', 'system_boundary', 900, 900, 220, 140)
-    const boxes = [...actors, ...cases, empty]
+    const boxes = [...all, empty]
     const plan = planArrange('usecase', boxes, links)!
     const spare = sizeOf(boxes, plan, 'spare')
     expect(spare.width).toBe(220)

@@ -38,6 +38,8 @@ const MEET = 6
 // How close to a bend of its line a name may be, how close a line may run to a box it does not belong to, and how much better a result has to be to be kept.
 const BEND_ROOM = 8
 const NAME_ROOM = 4
+// An end this near a corner of its box, as a share of the side, is on the corner.
+const CORNER = 0.1
 const ROOM = 8
 const TOUCHING = 4
 const WORTH = HARD_TO_READ
@@ -270,6 +272,33 @@ async function round(lines: TidyLine[], boxes: Record<string, Rect>, turn: () =>
     if (cost < best.cost) best = { ends, cost }
   }
   return best.cost <= before - WORTH ? best.ends : {}
+}
+
+// The problems the lines of a diagram have as the app draws them, so two layouts of the same diagram can be compared.
+export function howBad(lines: TidyLine[], boxes: Record<string, Rect>) {
+  const { routes } = draw(lines, boxes)
+  // How far along the side of its box an end is, as a share of the side, for the side the end is nearest.
+  const along = (p: Point, b: Rect) => {
+    const gaps = [Math.abs(p.x - b.x), Math.abs(p.x - b.x - b.width), Math.abs(p.y - b.y), Math.abs(p.y - b.y - b.height)]
+    return gaps.indexOf(Math.min(...gaps)) < 2 ? (p.y - b.y) / b.height : (p.x - b.x) / b.width
+  }
+  const found = { through: 0, crossings: 0, meeting: 0, corners: 0 }
+  lines.forEach((l, i) => {
+    for (const [id, box] of Object.entries(boxes)) if (id !== l.fromId && id !== l.toId && crossesBox(routes[i], box)) found.through += 1
+    for (const [id, p] of [[l.fromId, routes[i][0]], [l.toId, routes[i][routes[i].length - 1]]] as const) {
+      const share = along(p, boxes[id])
+      if (!l.manual && (share < CORNER || share > 1 - CORNER)) found.corners += 1
+    }
+    for (let j = i + 1; j < lines.length; j++) {
+      found.crossings += timesCrossing(routes[i], routes[j])
+      for (const [bi, pi] of [[l.fromId, routes[i][0]], [l.toId, routes[i][routes[i].length - 1]]] as const) {
+        for (const [bj, pj] of [[lines[j].fromId, routes[j][0]], [lines[j].toId, routes[j][routes[j].length - 1]]] as const) {
+          if (bi === bj && Math.hypot(pi.x - pj.x, pi.y - pj.y) < MEET) found.meeting += 1
+        }
+      }
+    }
+  })
+  return found
 }
 
 // Rounds go on while one is a clear gain, because the lines the app routes by itself settle again once some ends are stored. Then a second Tidy has nothing to do.

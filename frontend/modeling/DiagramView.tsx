@@ -6,6 +6,7 @@ import type { Connection, Edge, FinalConnectionState, Node } from '@xyflow/react
 import '@xyflow/react/dist/style.css'
 import { align, distribute, distributeBoth } from '../../shared/align'
 import { planArrange, releaseEnds } from '../../shared/arrange'
+import type { Placed } from '../../shared/arrange'
 import { matchSize } from '../../shared/sizing'
 import { groupMates, groupsOf } from '../../shared/groups'
 import { alignGuides, descendants } from '../../shared/wireframe'
@@ -33,7 +34,7 @@ import type { Picked } from '../core/selection'
 import { useArrangeDirection, useGrid, useSnap } from '../core/viewSettings'
 import { anchorAt, anchorFromHandle } from './anchors'
 import { planEnds } from './planEnds'
-import { tidyEnds } from './tidy'
+import { howBad, tidyEnds } from './tidy'
 import type { TidyLine } from './tidy'
 import type { Label } from './planEnds'
 import { keepEnds, routeBetween } from './keepEnds'
@@ -856,9 +857,34 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
       return width ? { width, height: tallest(l.fromMultiplicity, l.fromRole) + tallest(l.toMultiplicity, l.toRole) } : undefined
     }
     const links = Object.values(relationships).map((r) => ({ ...r, ends: endsRoom(r) }))
-    const plan = planArrange(diagram.type, used.map(sizeOf), links, chosen ?? direction, stay)
+    let plan = planArrange(diagram.type, used.map(sizeOf), links, chosen ?? direction, stay)
     if (!plan) return showToast('Could not arrange the diagram. Nothing was changed.')
-    const released = releaseEnds(Object.values(relationships), looks, new Set(plan.map((p) => p.id)))
+    // Only the boxes that are really put somewhere else let go of the line ends that were drawn on them.
+    const releasedFor = (placed: Placed[]) => {
+      const moved = placed.filter((p) => {
+        const now = used.find((n) => n.id === p.id)
+        return !now || now.position.x !== p.x || now.position.y !== p.y || (p.width !== undefined && now.measured?.width !== p.width) || (p.height !== undefined && now.measured?.height !== p.height)
+      })
+      return releaseEnds(Object.values(relationships), looks, new Set(moved.map((p) => p.id)))
+    }
+    let released = releasedFor(plan)
+    // On a use case diagram the boxes are lined up in columns, unless that leaves any kind of line problem worse than without.
+    if (diagram.type === 'usecase' && pickedBoxes < 2) {
+      const plain = planArrange(diagram.type, used.map(sizeOf), links, chosen ?? direction, stay, false)
+      const problems = (placed: Placed[]) => {
+        const boxes = drawnBoxes()
+        for (const id of Object.keys(boxes)) if (elements[id]?.type === 'system_boundary') delete boxes[id]
+        for (const p of placed) if (boxes[p.id]) boxes[p.id] = { ...boxes[p.id], x: p.x, y: p.y, ...(p.width === undefined ? {} : { width: p.width }), ...(p.height === undefined ? {} : { height: p.height }) }
+        return howBad(tidyLinesFor(boxes, released), boxes)
+      }
+      if (plain) {
+        const [lined, unlined] = [problems(plan), problems(plain)]
+        if (Object.keys(lined).some((k) => lined[k as keyof typeof lined] > unlined[k as keyof typeof unlined])) {
+          plan = plain
+          released = releasedFor(plan)
+        }
+      }
+    }
     if (!tidiable || pickedBoxes >= 2) return arrangeNodes(diagramId, plan, released)
     const boxes = drawnBoxes()
     for (const p of plan) if (boxes[p.id]) boxes[p.id] = { ...boxes[p.id], x: p.x, y: p.y, ...(p.width === undefined ? {} : { width: p.width }), ...(p.height === undefined ? {} : { height: p.height }) }

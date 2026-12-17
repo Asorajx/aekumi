@@ -1,6 +1,7 @@
 import { onGrid, STEP } from './grid'
 import { formatAttribute, formatOperation } from './memberText'
 import { BOX_GAP, labelSize, layoutBoxes } from './layout'
+import { neaten } from './neaten'
 import type { Direction, LayoutBox, LayoutEdge } from './layout'
 import { WIRE } from './wireKinds'
 import type { DiagramType, Element, ElementType, LineLook, RelationshipType } from './schema'
@@ -65,14 +66,15 @@ const frameOf = (c: ArrangeBox, frames: ArrangeBox[]) => {
     .sort((a, b) => a.width * a.height - b.width * b.height)[0]
 }
 
-// Use cases are laid out inside the boundary they were in, which is made to fit them. Each boundary is then one box, with the use cases that were
-// in none, so a boundary never covers a use case that is not in it. The actors are in a column on the left, each beside the use cases it is
-// joined to. A boundary with nothing in it is left over.
-function useCases(boxes: ArrangeBox[], links: ArrangeLink[]): Block | null {
+// Use cases are laid out inside the boundary they were in, which is made to fit them. When there is only one boundary, every use case goes inside
+// it, and with several, each use case stays in the one it is drawn in. Each boundary is then one box, with the use cases that were in none, so a
+// boundary never covers a use case that is not in it. The actors are in a column on the left, each beside the use cases it is joined to. A boundary
+// with nothing in it is left over. Use cases are lined up in columns with equal gaps, in the order that gives the fewest crossings.
+function useCases(boxes: ArrangeBox[], links: ArrangeLink[], neat: boolean): Block | null {
   const actors = boxes.filter((b) => b.type === 'actor')
   const cases = boxes.filter((b) => b.type === 'use_case')
   const frames = boxes.filter((b) => b.type === 'system_boundary')
-  const inFrame = new Map(cases.map((c) => [c.id, frameOf(c, frames)?.id]))
+  const inFrame = new Map(cases.map((c) => [c.id, frames.length === 1 ? frames[0].id : frameOf(c, frames)?.id]))
   const full = frames.filter((f) => cases.some((c) => inFrame.get(c.id) === f.id))
   const empty = frames.filter((f) => !full.includes(f))
   const caseLinks = links.filter((l) => cases.some((c) => c.id === l.from) && cases.some((c) => c.id === l.to))
@@ -88,9 +90,11 @@ function useCases(boxes: ArrangeBox[], links: ArrangeLink[]): Block | null {
     const withActors = actors.filter((a) => joined.some((j) => j.from === a.id))
     const laid = layoutBoxes([...members, ...withActors].map(sized), [...caseLinks.map(edgeOf), ...joined], 'LR')
     if (!laid) return null
-    const startX = Math.min(...members.map((m) => laid[m.id].x))
-    const startY = Math.min(...members.map((m) => laid[m.id].y))
-    const places = Object.fromEntries(members.map((m) => [m.id, { x: laid[m.id].x - startX, y: laid[m.id].y - startY }]))
+    const between = links.filter((l) => withActors.some((x) => x.id === l.from) && withActors.some((x) => x.id === l.to))
+    const lined = !neat ? laid : neaten(members.map((m) => ({ ...sized(m), ...laid[m.id] })), [...caseLinks, ...joined, ...between], withActors.map((a) => ({ id: a.id, width: a.width, height: a.height })))
+    const startX = Math.min(...members.map((m) => lined[m.id].x))
+    const startY = Math.min(...members.map((m) => lined[m.id].y))
+    const places = Object.fromEntries(members.map((m) => [m.id, { x: onGrid(lined[m.id].x - startX), y: onGrid(lined[m.id].y - startY) }]))
     const width = Math.max(...members.map((m) => places[m.id].x + m.width))
     const height = Math.max(...members.map((m) => places[m.id].y + m.height))
     inner.set(f.id, { width: up(width + 2 * FRAME_SIDE), height: up(height + FRAME_TOP + FRAME_BOTTOM), places })
@@ -110,6 +114,12 @@ function useCases(boxes: ArrangeBox[], links: ArrangeLink[]): Block | null {
   })
   const all = layoutBoxes([...outer, ...actors.map(sized)], [...caseLinks.map(edgeOf).map((e) => ({ from: unit(e.from), to: unit(e.to) })), ...actorEdges], 'LR')
   if (!all) return null
+  // With no boundary, the use cases are lined up in the same way.
+  if (neat && full.length === 0 && cases.length > 1) {
+    const between = links.filter((l) => actors.some((x) => x.id === l.from) && actors.some((x) => x.id === l.to))
+    const lined = neaten(cases.map((c) => ({ ...sized(c), ...all[c.id] })), [...caseLinks, ...actorEdges, ...between], actors.map((a) => ({ id: a.id, width: a.width, height: a.height })))
+    for (const c of cases) all[c.id] = lined[c.id]
+  }
   const start = Math.min(...outer.map((o) => all[o.id].x))
   const places = Object.fromEntries(outer.map((o) => [o.id, { x: all[o.id].x - start, y: all[o.id].y }]))
 
@@ -143,9 +153,10 @@ function useCases(boxes: ArrangeBox[], links: ArrangeLink[]): Block | null {
   }
 
   // The group starts at 0, 0 again, moved by whole steps so what is already on the grid stays on it.
-  const shiftX = up(-Math.min(0, ...placed.map((p) => p.x)))
-  const shiftY = up(-Math.min(0, ...placed.map((p) => p.y)))
-  return { placed: placed.map((p) => ({ ...p, x: onGrid(p.x + shiftX), y: onGrid(p.y + shiftY) })), left: empty }
+  const moved = placed.map((p) => ({ ...p, x: onGrid(p.x), y: onGrid(p.y) }))
+  const shiftX = Math.min(...moved.map((p) => p.x))
+  const shiftY = Math.min(...moved.map((p) => p.y))
+  return { placed: moved.map((p) => ({ ...p, x: p.x - shiftX, y: p.y - shiftY })), left: empty }
 }
 
 // The direction that was kept, which is left to right when there is none or it is not one of the two.
@@ -154,7 +165,8 @@ export const directionOf = (value: string | null): Direction => (value === 'TB' 
 // Where each box goes, or nothing at all when it cannot be worked out, so the diagram is left as it is. Fewer than two boxes have nothing to
 // arrange. Only the boxes given are looked at, and only the lines between them. A use case diagram always reads from the left.
 // The boxes in `others` were not picked. They stay where they are, and the group moves as one, by whole steps, to where it is the usual gap from each.
-export function planArrange(diagram: DiagramType, boxes: ArrangeBox[], links: ArrangeLink[], direction: Direction = 'LR', others: ArrangeBox[] = []): Placed[] | null {
+// Use cases are lined up in columns unless `neat` is false.
+export function planArrange(diagram: DiagramType, boxes: ArrangeBox[], links: ArrangeLink[], direction: Direction = 'LR', others: ArrangeBox[] = [], neat = true): Placed[] | null {
   if (boxes.length < 2) return []
   if (!boxes.every(finite)) return null
   const ids = new Set(boxes.map((b) => b.id))
@@ -162,7 +174,7 @@ export function planArrange(diagram: DiagramType, boxes: ArrangeBox[], links: Ar
   const notes = boxes.filter((b) => b.type === 'note')
   const main = boxes.filter((b) => b.type !== 'note')
 
-  const block: Block | null = main.length === 0 ? { placed: [], left: [] } : diagram === 'usecase' ? useCases(main, own) : flow(main, own, direction)
+  const block: Block | null = main.length === 0 ? { placed: [], left: [] } : diagram === 'usecase' ? useCases(main, own, neat) : flow(main, own, direction)
   if (!block) return null
 
   // What has no lines goes in rows under the rest, as wide as the rest, or wider where there is little.

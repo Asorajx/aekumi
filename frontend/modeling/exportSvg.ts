@@ -21,7 +21,7 @@ export class Unsupported extends Error {
 const EDITING = [
   '.react-flow__handle', '.react-flow__resize-control', '.react-flow__edge-interaction', '.react-flow__node-suggested',
   '.line-toolbar', '.line-end-handle', '.line-name-handle', '.bend-handle', '.gap-mark', '.group-frame', '.elbow-segment', '.refusal-tip', '.boundary-frame',
-  '.seq-hit', '.seq-fragment-else-hit', '.seq-handle', '.seq-end', '.seq-ghost', '.seq-size', '.seq-frame',
+  '.seq-hit', '.seq-fragment-else-hit', '.seq-handle', '.seq-words-handle', '.seq-words-frame', '.seq-end', '.seq-ghost', '.seq-size', '.seq-frame',
 ].join(', ')
 
 // What is picked, pointed at or chosen is not a part of the diagram.

@@ -147,6 +147,8 @@ export const Message = z.object({
   operationId: z.string().optional(),
   // How far down it is drawn, once it was placed or moved. Without one, a message goes in its row, in the order it was added.
   y: z.number().optional(),
+  // How wide its words are made by hand. Without one, they wrap to fit between the two lifelines.
+  labelWidth: z.number().min(40).max(400).optional(),
 })
 
 // A bar on a lifeline that shows it is busy, from top to bottom. It is a part of the diagram of its own, so it can be moved,

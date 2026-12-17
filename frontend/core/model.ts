@@ -1150,6 +1150,15 @@ export function setMessageKind(diagramId: string, messageId: string, kind: Messa
   saveMessages(diagramId, messages.map((m) => (m.id === messageId ? { ...rest, kind, ...(operationId ? { operationId } : {}) } : m)), { ops, back })
 }
 
+// Sets how wide the words of a message are, or lets them fit between the lifelines again when no width is given. It is one undo step.
+export function setMessageLabelWidth(diagramId: string, messageId: string, labelWidth: number | undefined) {
+  const messages = model.diagrams[diagramId].messages ?? []
+  const message = messages.find((m) => m.id === messageId)
+  if (!message || message.labelWidth === labelWidth) return
+  const { labelWidth: _was, ...rest } = message
+  saveMessages(diagramId, messages.map((m) => (m.id === messageId ? { ...rest, ...(labelWidth === undefined ? {} : { labelWidth }) } : m)))
+}
+
 // Joins one end of a message to another lifeline. The message keeps its place, its kind and the words it was showing. A call to a class is
 // a call to one of its operations, so a call that reaches a new class is a call to the operation of that name there, which is made when
 // it is not there yet. A call that reaches something that is not a class has no operation. The sending end, and a return, have none to

@@ -2,7 +2,7 @@ import { labelOf, layoutSequence, TOP, ROW } from '../../../../frontend/modeling
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Message } from '../../../../shared/schema'
 import type { Element, Op, Operation, Snapshot } from '../../../../shared/schema'
-import { addBar, addDiagram, deleteElement, deleteSequenceItems, updateMember, nudgeSequence, addMessage, deleteBar, deleteMessage, getModel, loadModel, moveMessage, placeElement, removeFromDiagram, resizeLifeline, setMessageKind, undo, updateBar, updateMessage, removeMember, setCompartment, addMember, reconnectMessage, redo } from '../../../../frontend/core/model'
+import { addBar, addDiagram, deleteElement, deleteSequenceItems, updateMember, nudgeSequence, addMessage, deleteBar, deleteMessage, getModel, loadModel, moveMessage, placeElement, removeFromDiagram, resizeLifeline, setMessageKind, setMessageLabelWidth, undo, updateBar, updateMessage, removeMember, setCompartment, addMember, reconnectMessage, redo } from '../../../../frontend/core/model'
 import { settled } from './settled'
 
 
@@ -715,5 +715,18 @@ describe('moving several messages together', () => {
     const { id, ids } = setUp()
     nudgeSequence(id, { bars: [], messages: ids }, 0, 47)
     for (const y of heights(id)) expect((y as number) % 10).toBe(0)
+  })
+})
+
+describe('setMessageLabelWidth', () => {
+  it('keeps a width for the words, lets go of it, and undoes as one step', () => {
+    const id = addDiagram('sequence')
+    const message = addMessage(id, { from: '', to: '', kind: 'call', text: 'done', fromX: 100, toX: 300, y: TOP })
+    setMessageLabelWidth(id, message, 120)
+    expect(getModel().diagrams[id].messages![0].labelWidth).toBe(120)
+    setMessageLabelWidth(id, message, undefined)
+    expect(getModel().diagrams[id].messages![0].labelWidth).toBeUndefined()
+    undo()
+    expect(getModel().diagrams[id].messages![0].labelWidth).toBe(120)
   })
 })

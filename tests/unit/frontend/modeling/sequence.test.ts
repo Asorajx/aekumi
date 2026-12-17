@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ROW, labelOf, layoutSequence } from '../../../../frontend/modeling/sequence'
+import { ROW, labelOf, layoutSequence, messageLines, messageWidth } from '../../../../frontend/modeling/sequence'
 
 
 /* =========================
@@ -91,5 +91,33 @@ describe('labelOf', () => {
   it('is the text when there is no operation', () => {
     expect(labelOf({ text: 'total' }, operations)).toBe('total')
     expect(labelOf({ text: 'x', operationId: 'gone' }, operations)).toBe('x')
+  })
+})
+
+
+/* =========================
+   The words of a message
+   ========================= */
+
+describe('messageLines', () => {
+  const long = 'createNewStickerSet(name: string, title: string, stickers: InputSticker[]): boolean'
+
+  it('keeps short words on one line', () => {
+    expect(messageLines('done', 100, 300, false)).toEqual(['done'])
+  })
+
+  it('wraps long words to fit between the two lifelines', () => {
+    const lines = messageLines(long, 100, 300, false)
+    expect(lines.length).toBeGreaterThan(1)
+    expect(lines.join(' ')).toBe(long)
+  })
+
+  it('is wider when the lifelines are further apart, and as wide as was set by hand', () => {
+    expect(messageWidth(long, 100, 500, false)).toBeGreaterThan(messageWidth(long, 100, 300, false))
+    expect(messageWidth(long, 100, 300, false, 120)).toBeLessThan(messageWidth(long, 100, 300, false))
+  })
+
+  it('never breaks a word, however narrow it is made', () => {
+    expect(messageLines('abcdefghijklmnopqrstuvwxyz now', 100, 300, false, 40)[0]).toBe('abcdefghijklmnopqrstuvwxyz')
   })
 })

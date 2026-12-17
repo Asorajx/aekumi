@@ -6,7 +6,7 @@ import ContextMenu, { below, grouped } from '../components/ContextMenu'
 import type { ContextItem } from '../components/ContextMenu'
 import { ChevronDownIcon, PlusIcon, RedoIcon, UndoIcon } from '../components/icons'
 import {
-  addBar, addClass, addElement, addMessage, deleteMessage, addFragment, deleteSequenceItems, getModel, nudgeSequence, reconnectMessage, updateFragment, moveNodes, placeElement, redo, removeFromDiagram, resizeLifeline, setMessageKind, undo, updateBar, updateElement, updateMessage, useHistoryState, useModel,
+  addBar, addClass, addElement, addMessage, deleteMessage, addFragment, deleteSequenceItems, getModel, nudgeSequence, reconnectMessage, updateFragment, moveNodes, placeElement, redo, removeFromDiagram, resizeLifeline, setMessageKind, setMessageLabelWidth, undo, updateBar, updateElement, updateMessage, useHistoryState, useModel,
 } from '../core/model'
 import { drawingOrder, enclosedBy, MIN_HEIGHT, MIN_PART, MIN_WIDTH, tidyFragment, wrapBox } from '../../shared/fragments'
 import { clearPicked, setPicked, usePicked } from '../core/selection'
@@ -16,7 +16,8 @@ import type { ViewProps } from './diagramViews'
 import { InlineInput } from './nodes'
 import { AXIS_LOCK_PX, drags, isPanning, PAN_KEYS, usePanning, whileDragging } from './canvasKeys'
 import { GRID, pageBounds } from './page'
-import { labelOf, layoutSequence, ROW, SELF_DROP, SELF_WIDTH } from './sequence'
+import { labelOf, layoutSequence, messageLines, messageWidth, ROW, SELF_DROP, SELF_WIDTH } from './sequence'
+import { LABEL_WIDTH } from '../../shared/layout'
 import Sheet from './Sheet'
 import { onGrid, STEP } from '../../shared/grid'
 import { useSnapping } from './snapping'
@@ -60,6 +61,9 @@ const LEFT = 40
 // shows where a message can start.
 const REACH = 60
 const GHOST = 22
+
+// How far apart the lines of the words of a message are.
+const WORDS_LINE = 14
 
 // How far from a lifeline the arrows that show where a message can start are, and how close a bar has to be to a lifeline to join it.
 const OFFSET = 60
@@ -116,6 +120,8 @@ function Sequence({ diagramId, focus, onShowElement, onOpenTask }: Pick<ViewProp
   const [shifting, setShifting] = useState<{ ids: string[]; dy: number } | null>(null) // The messages and bars that are being dragged up or down, and how far.
   const [fragDrag, setFragDrag] = useState<{ id: string; left: number; right: number; top: number; bottom: number; elseAt?: number } | null>(null) // A fragment that is being moved or resized.
   const [reconnecting, setReconnecting] = useState<{ id: string; end: 'from' | 'to'; x: number } | null>(null) // The end of a message that is being dragged to another lifeline.
+  // The width of the words of a message while one of its sides is dragged.
+  const [wordsDrag, setWordsDrag] = useState<{ id: string; width: number } | null>(null)
   const [barDrag, setBarDrag] = useState<{ id: string; lifeline: string; x?: number; width?: number; top: number; bottom: number } | null>(null)
   const [sizing, setSizing] = useState<{ id: string; x: number; width: number; end: number } | null>(null) // A lifeline that is being resized.
   const [menu, setMenu] = useState<{ x: number; y: number; items: ContextItem[] } | null>(null)
@@ -188,6 +194,20 @@ function Sequence({ diagramId, focus, onShowElement, onOpenTask }: Pick<ViewProp
     const box = area.current!.getBoundingClientRect()
     const scale = box.width / width
     return { x: (event.clientX - box.left) / scale, y: (event.clientY - box.top) / scale }
+  }
+
+  // Drag either side of the words of a picked message to make them wider or narrower, and they wrap to fit. The words stay where they are, so both sides move.
+  const startWords = (id: string, centre: number, text: string, from: number, to: number, self: boolean, event: React.PointerEvent) => {
+    if (isPanning(event)) return
+    event.stopPropagation()
+    const next = (p: { x: number }) => Math.round(Math.min(LABEL_WIDTH.most, Math.max(messageWidth(text, from, to, self, LABEL_WIDTH.least), 2 * Math.abs(p.x - centre))))
+    drag(
+      (p) => setWordsDrag({ id, width: next(p) }),
+      (p) => {
+        setWordsDrag(null)
+        setMessageLabelWidth(diagramId, id, next(p))
+      },
+    )
   }
 
   // The lifeline nearest to a place across, if one is close enough. The whole lifeline takes a message, not one spot on it.
@@ -720,6 +740,7 @@ function Sequence({ diagramId, focus, onShowElement, onOpenTask }: Pick<ViewProp
       y: event.clientY,
       items: [
         { label: 'Edit', onSelect: () => editMessage(id) },
+        { label: 'Reset name width', disabled: message.labelWidth === undefined, onSelect: () => setMessageLabelWidth(diagramId, id, undefined) },
         { label: 'Asynchronous', checked: message.kind === 'async', onSelect: () => setMessageKind(diagramId, id, message.kind === 'async' ? 'call' : 'async') },
         { label: 'Dashed', checked: message.kind === 'return', onSelect: () => setMessageKind(diagramId, id, message.kind === 'return' ? 'call' : 'return') },
         ...(message.kind === 'call'
@@ -944,11 +965,30 @@ function Sequence({ diagramId, focus, onShowElement, onOpenTask }: Pick<ViewProp
                   <circle className="seq-end" cx={m.self ? meet(message.to, m.toX, m.y + SELF_DROP, 1) : x2} cy={m.self ? m.y + SELF_DROP : m.y} r={5} onPointerDown={(e) => startReconnect(message.id, 'to', e)} />
                 </>
               )}
-              {editing?.id !== message.id && (
-                m.self
-                  ? <text x={m.fromX + SELF_WIDTH + 8} y={m.y + SELF_DROP / 2 + 4} className="seq-label">{label}</text>
-                  : <text x={(x1 + x2) / 2} y={m.y - 7} textAnchor="middle" className="seq-label">{label}</text>
-              )}
+              {editing?.id !== message.id && (() => {
+                const own = wordsDrag?.id === message.id ? wordsDrag.width : message.labelWidth
+                const lines = messageLines(label, m.fromX, m.toX, m.self, own)
+                const wide = messageWidth(label, m.fromX, m.toX, m.self, own)
+                const left = m.self ? m.fromX + SELF_WIDTH + 8 : (x1 + x2) / 2 - wide / 2
+                const first = m.self ? m.y + SELF_DROP / 2 + 4 - ((lines.length - 1) * WORDS_LINE) / 2 : m.y - 7 - (lines.length - 1) * WORDS_LINE
+                const top = first - WORDS_LINE + 3
+                const centre = m.self ? left + wide / 2 : (x1 + x2) / 2
+                return (
+                  <>
+                    <text x={m.self ? left : centre} y={first} textAnchor={m.self ? 'start' : 'middle'} className="seq-label">
+                      {lines.map((line, i) => <tspan key={i} x={m.self ? left : centre} dy={i === 0 ? 0 : WORDS_LINE}>{line}</tspan>)}
+                    </text>
+                    {picked && selected.length === 1 && !m.self && (
+                      <>
+                        <rect className="seq-words-frame" x={centre - wide / 2} y={top} width={wide} height={lines.length * WORDS_LINE} />
+                        {([-1, 1] as const).map((side) => (
+                          <rect key={side} className="seq-words-handle" x={centre + (side * wide) / 2 - 3} y={top + (lines.length * WORDS_LINE) / 2 - 6} width={6} height={12} onPointerDown={(e) => startWords(message.id, centre, label, m.fromX, m.toX, m.self, e)} />
+                        ))}
+                      </>
+                    )}
+                  </>
+                )
+              })()}
             </g>
           )
         })}

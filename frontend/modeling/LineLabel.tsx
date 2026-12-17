@@ -69,7 +69,7 @@ export default function LineLabel({ diagramId, id, text, at, route, width, selec
 
   return (
     <div
-      className="line-label line-name nodrag nopan"
+      className={`line-label line-name nodrag nopan${selected ? ' picked' : ''}`}
       style={{ transform: `translate(-50%, -50%) translate(${shownAt.x}px, ${shownAt.y}px)`, width: shownWidth, minHeight: labelSize(text, shownWidth).height }}
       onPointerDown={move}
       onDoubleClick={(e) => {

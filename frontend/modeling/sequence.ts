@@ -1,6 +1,7 @@
 import type { Message } from '../../shared/schema'
 import { ROW, TOP } from '../../shared/sequenceRows'
 import { labelOf } from '../../shared/memberText'
+import { LABEL_WIDTH, narrowestLabel, wrapLabel } from '../../shared/layout'
 
 
 /* =========================
@@ -35,6 +36,19 @@ export function layoutSequence(lifelines: Lifeline[], messages: Item[]): { messa
   const height = Math.max(TOP + Math.max(shown.length, 1) * ROW, last + ROW) + SELF_HEIGHT
   return { messages: placed, height }
 }
+
+// How wide the words of a message are, so they wrap to fit between the two lifelines, or the width that was set by hand. A call to itself has no
+// lifelines to fit between and uses the usual width of a name. A word is never broken, so the words are no narrower than the longest one.
+const SIDE_ROOM = 16
+const SELF_LABEL = 160
+// Letters are a little narrower than the room a name is given for them, so the words may run a little past the gap.
+const SPARE = 1.15
+export const messageWidth = (text: string, fromX: number, toX: number, self: boolean, labelWidth?: number) =>
+  Math.min(LABEL_WIDTH.most, Math.max(narrowestLabel(text), labelWidth ?? (self ? SELF_LABEL : (Math.abs(toX - fromX) - SIDE_ROOM) * SPARE)))
+
+// The words of a message, one string for each line.
+export const messageLines = (text: string, fromX: number, toX: number, self: boolean, labelWidth?: number) =>
+  wrapLabel(text, messageWidth(text, fromX, toX, self, labelWidth)).split('\n')
 
 // The height of the loop that a call to itself makes.
 export const SELF_DROP = SELF_HEIGHT

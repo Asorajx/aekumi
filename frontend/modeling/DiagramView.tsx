@@ -17,11 +17,11 @@ import { labelSize } from '../../shared/layout'
 import type { Direction } from '../../shared/layout'
 import { allowedRelationshipTypes, canPlaceInDiagram } from '../../shared/relationshipRules'
 import { ARCH_TYPES, isOwned, STEREOTYPES, USE_CASE_TYPES } from '../../shared/schema'
-import type { Relationship } from '../../shared/schema'
+import type { LineLook, Relationship } from '../../shared/schema'
 import ContextMenu, { below, grouped } from '../components/ContextMenu'
 import type { ContextItem } from '../components/ContextMenu'
 import {
-  acceptSuggestions, canReverse, groupNodes, resetRoute, reverseRelationship, ungroupNodes, updateLine, addClass, addElement, addNote, addPart, addPattern, arrangeParts, orderPart, addRelationship, arrangeNodes, dismissSuggestions, getModel, moveNodes, pasteAsReference, pasteElements, placeElement, redo, removeElementsFromDiagram, removeFromDiagram, resizeNode, setCompartment, setNoteStyle, setStereotype, sizeNodes, suggestionsFor, undo,
+  acceptSuggestions, canReverse, groupNodes, resetRoute, reverseRelationship, ungroupNodes, updateLine, addClass, addElement, addNote, addPart, addPattern, arrangeParts, placeEnds, orderPart, addRelationship, arrangeNodes, dismissSuggestions, getModel, moveNodes, pasteAsReference, pasteElements, placeElement, redo, removeElementsFromDiagram, removeFromDiagram, resizeNode, setCompartment, setNoteStyle, setStereotype, sizeNodes, suggestionsFor, undo,
   useHistoryState, useModel,
 } from '../core/model'
 import { AlignIcon, ArrangeIcon, ArrangeSelectionIcon, ChevronDownIcon, DistributeIcon, GroupIcon, PlusIcon, RedoIcon, SizeIcon, UndoIcon, UngroupIcon } from '../components/icons'
@@ -33,6 +33,8 @@ import type { Picked } from '../core/selection'
 import { useArrangeDirection, useGrid, useSnap } from '../core/viewSettings'
 import { anchorAt, anchorFromHandle } from './anchors'
 import { planEnds } from './planEnds'
+import { tidyEnds } from './tidy'
+import type { TidyLine } from './tidy'
 import type { Label } from './planEnds'
 import { keepEnds, routeBetween } from './keepEnds'
 import { editLineName } from './lineName'
@@ -795,8 +797,40 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
 
   // Arrange puts the boxes in order by their lines: all of them, or only the picked ones when several are picked. The others stay where they are.
   // Lines let go of the places they were put on at the boxes that moved. If the layout cannot be worked out, nothing changes.
+  // On an architecture diagram, arranging the whole diagram also tidies the lines for the new layout, as one undo step.
   const arrangeable = nodes.filter((n) => n.type !== 'suggested')
   const [direction, setDirection] = useArrangeDirection(diagram.type)
+  const [tidying, setTidying] = useState(false)
+
+  // The boxes as drawn, with the sizes they have been measured at.
+  const drawnBoxes = () => Object.fromEntries(arrangeable.filter((n) => n.measured?.width && n.measured?.height).map((n) => [n.id, { x: n.position.x, y: n.position.y, width: n.measured!.width!, height: n.measured!.height! }]))
+
+  // The lines Tidy works on. A line has the ends it would have after the changes in `patch`, which are the ends Arrange lets go of.
+  const tidyLinesFor = (boxes: ReturnType<typeof drawnBoxes>, patch: Record<string, LineLook> = {}): TidyLine[] =>
+    Object.values(relationships).filter((r) => r.from !== r.to && boxes[r.from] && boxes[r.to]).map((r) => {
+      const d = { ...drawnAs(r), ...patch[r.id] }
+      const text = d.label || LINE_LABELS[d.type]
+      return {
+        id: d.id, fromId: d.from, toId: d.to, from: boxes[d.from], to: boxes[d.to], fromAnchor: d.fromAnchor ?? d.drawnFrom, toAnchor: d.toAnchor ?? d.drawnTo,
+        manual: d.elbowAt !== undefined || d.elbowOut !== undefined || !!d.bends?.length, plain: d.elbow === false, at: d.elbowAt, out: d.elbowOut, bends: d.bends,
+        kept: d.labelAt !== undefined, label: text ? labelSize(text, d.labelWidth) : undefined,
+      }
+    })
+
+  // Tidy runs in turns so the screen stays usable, and what it found is dropped if the diagram changed meanwhile.
+  const tidyThen = async (boxes: ReturnType<typeof drawnBoxes>, patch: Record<string, LineLook>, apply: (ends: Awaited<ReturnType<typeof tidyEnds>>) => void) => {
+    setTidying(true)
+    try {
+      const before = getModel()
+      const ends = await tidyEnds(tidyLinesFor(boxes, patch), boxes)
+      const now = getModel()
+      if (now.relationships !== before.relationships || now.lines !== before.lines || now.diagrams[diagramId] !== before.diagrams[diagramId]) return showToast('The diagram changed. Nothing was changed.')
+      apply(ends)
+    } finally {
+      setTidying(false)
+    }
+  }
+
   const arrangeDiagram = (chosen?: Direction) => {
     if (chosen) setDirection(chosen)
     const used = pickedBoxes >= 2 ? arrangeable.filter((n) => n.selected) : arrangeable
@@ -805,13 +839,26 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
     const plan = planArrange(diagram.type, used.map(sizeOf), Object.values(relationships), chosen ?? direction, stay)
     if (!plan) return showToast('Could not arrange the diagram. Nothing was changed.')
     const looks = Object.fromEntries(Object.values(lines).filter((l) => l.diagramId === diagramId).map((l) => [l.relationshipId, l]))
-    arrangeNodes(diagramId, plan, releaseEnds(Object.values(relationships), looks, new Set(plan.map((p) => p.id))))
+    const released = releaseEnds(Object.values(relationships), looks, new Set(plan.map((p) => p.id)))
+    if (diagram.type !== 'architecture' || pickedBoxes >= 2) return arrangeNodes(diagramId, plan, released)
+    const boxes = drawnBoxes()
+    for (const p of plan) if (boxes[p.id]) boxes[p.id] = { ...boxes[p.id], x: p.x, y: p.y, ...(p.width === undefined ? {} : { width: p.width }), ...(p.height === undefined ? {} : { height: p.height }) }
+    return tidyThen(boxes, released, (ends) => arrangeNodes(diagramId, plan, released, ends))
   }
 
-  const directionItems: ContextItem[] = [
-    { label: 'Top to bottom', checked: direction === 'TB', onSelect: () => arrangeDiagram('TB') },
-    { label: 'Left to right', checked: direction === 'LR', onSelect: () => arrangeDiagram('LR') },
-  ]
+  // Tidy lines only gives the lines that the app routes the ends that cross least, and moves no box. Lines with ends, bends or names placed by hand stay as they are.
+  const tidyLines = () => {
+    const boxes = drawnBoxes()
+    return tidyThen(boxes, {}, (ends) => (Object.keys(ends).length === 0 ? showToast('Nothing to tidy.') : placeEnds(diagramId, ends)))
+  }
+
+  const directionItems: ContextItem[] = grouped(
+    [
+      { label: 'Top to bottom', checked: direction === 'TB', onSelect: () => arrangeDiagram('TB') },
+      { label: 'Left to right', checked: direction === 'LR', onSelect: () => arrangeDiagram('LR') },
+    ],
+    diagram.type === 'architecture' ? [{ label: 'Tidy lines only', onSelect: tidyLines }] : [],
+  )
 
   // Match size gives the picked boxes the widest width or tallest height among them, and Reset size lets them fit their content again.
   // An actor is a fixed figure, so it has no size to match or reset.
@@ -1012,11 +1059,11 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
           <SizeIcon />
           <ChevronDownIcon />
         </button>
-        <button className="toolbar-button" aria-label={pickedBoxes === 0 ? 'Arrange Diagram' : 'Arrange Selection'} disabled={pickedBoxes === 1 || arrangeable.length < 2} onClick={() => arrangeDiagram()}>
+        <button className="toolbar-button" aria-label={pickedBoxes === 0 ? 'Arrange Diagram' : 'Arrange Selection'} disabled={pickedBoxes === 1 || arrangeable.length < 2 || tidying} onClick={() => arrangeDiagram()}>
           {pickedBoxes === 0 ? <ArrangeIcon /> : <ArrangeSelectionIcon />}
         </button>
         {diagram.type !== 'usecase' && (
-          <button className="icon-button" aria-label="Arrange direction" aria-haspopup="menu" disabled={pickedBoxes === 1 || arrangeable.length < 2} onClick={(e) => setArrangeMenu({ ...below(e.currentTarget), kind: 'direction' })}>
+          <button className="icon-button" aria-label="Arrange direction" aria-haspopup="menu" disabled={pickedBoxes === 1 || arrangeable.length < 2 || tidying} onClick={(e) => setArrangeMenu({ ...below(e.currentTarget), kind: 'direction' })}>
             <ChevronDownIcon />
           </button>
         )}

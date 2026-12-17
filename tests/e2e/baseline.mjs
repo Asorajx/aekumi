@@ -25,7 +25,7 @@ const CEILING = {
   opened: { ...NONE, shareAnEnd: 1, runTogether: 0, crossings: 18 },
   // The one name close to a bend here sits 8 units from the corner, and the drawn corner is rounded, so its points count as near.
   leftToRight: { ...NONE, labelOnBend: 1, shareAnEnd: 0, runTogether: 0, crossings: 2 },
-  topToBottom: { ...NONE, shareAnEnd: 0, runTogether: 0, crossings: 3 },
+  topToBottom: { ...NONE, shareAnEnd: 0, runTogether: 0, crossings: 1 },
   handOpened: { ...NONE, shareAnEnd: 1, runTogether: 0, crossings: 18 },
   handArranged: { ...NONE, labelOnBend: 1, shareAnEnd: 0, runTogether: 0, crossings: 2 },
   // Every box is picked, so each row and column is spread on its own and none lies on another. Lines between boxes put close together have
@@ -41,6 +41,10 @@ const CEILING = {
   useCaseOpened: { boxOnBox: 0, labelOnBox: 0, lineThroughBox: 1, crossings: 4, endsMeet: 0, endOnCorner: 0 },
   useCaseArranged: { boxOnBox: 0, boxesClose: 0, labelOnBox: 0, lineThroughBox: 0, crossings: 2, endsMeet: 0, endOnCorner: 0 },
   useCaseBigArranged: { boxOnBox: 0, boxesClose: 0, labelOnBox: 0, lineThroughBox: 4, crossings: 11, endsMeet: 0, endOnCorner: 0 },
+  // Tidy moves no box and keeps every line clear of the boxes it does not join, so where boxes are crowded the crossings that are left come from where they sit.
+  tidiedOpened: { ...NONE, shareAnEnd: 1, runTogether: 0, crossings: 13 },
+  arrangedAndTidied: { ...NONE, shareAnEnd: 0, runTogether: 0, crossings: 2 },
+  handTidied: { ...NONE, shareAnEnd: 0, runTogether: 0, crossings: 13 },
   // A name has no room between two boxes that were put almost touching, so two names are left on a box.
   afterDrag: { ...NONE, labelOnBox: 2, shareAnEnd: 0, runTogether: 0, crossings: 22 },
 }
@@ -548,6 +552,64 @@ const hand = ['s0-s2', 's2-s3', 's2-s4']
 results.counts.handOpened = countProblems(await drawing(hand))
 await arrange('Left to right')
 results.counts.handArranged = countProblems(await drawing(hand))
+await undo()
+
+
+/* =========================
+   Tidy
+   ========================= */
+
+const tidy = async () => {
+  await clear()
+  await page.getByRole('button', { name: 'Arrange direction', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Tidy lines only' }).click()
+  await pause(100)
+  await page.waitForFunction(() => !document.querySelector('[aria-label="Arrange direction"]').disabled, null, { timeout: 120000 })
+  await pause(600)
+}
+const shapes = async () => JSON.stringify((await drawing()).lines.map((l) => [l.id, l.d]).sort())
+const places = async () => JSON.stringify((await drawing()).boxes.map((b) => [b.id, Math.round(b.x), Math.round(b.y)]).sort())
+
+await say('Tidy a diagram as it was left')
+await open('Small', LINKS.length)
+const leftAs = await shapes()
+const leftPlaces = await places()
+await tidy()
+results.counts.tidiedOpened = countProblems(await drawing())
+results.facts.tidyMovesNoBox = (await places()) === leftPlaces
+await shot('tidied')
+const tidiedAs = await shapes()
+await tidy()
+results.facts.tidyAgainChangesNothing = (await shapes()) === tidiedAs
+await undo()
+results.facts.tidyIsOneUndo = (await shapes()) === leftAs
+await page.keyboard.press('Control+y')
+await pause(500)
+results.facts.tidyRedoIsOneStep = (await shapes()) === tidiedAs
+await undo()
+
+await say('Arrange also tidies, in one step')
+await open('Small', LINKS.length)
+const beforeArrange = await shapes()
+const placesBeforeArrange = await places()
+await arrange('Left to right')
+results.counts.arrangedAndTidied = countProblems(await drawing())
+results.facts.arrangeChangedBoxesAndLines = (await places()) !== placesBeforeArrange && (await shapes()) !== beforeArrange
+await undo()
+results.facts.arrangeWithTidyIsOneUndo = (await places()) === placesBeforeArrange && (await shapes()) === beforeArrange
+
+await say('Tidy a diagram with things set by hand')
+await open('Hand placed', LINKS.length)
+const handLines = async () => Object.fromEntries((await drawing(hand)).lines.map((l) => [l.id, l.d]))
+const handBefore = await handLines()
+await tidy()
+const handAfter = await handLines()
+results.counts.handTidied = countProblems(await drawing(hand))
+results.facts.tidyKeepsHandBend = handAfter['s2-s3'] === handBefore['s2-s3']
+results.facts.tidyKeepsHandName = handAfter['s2-s4'] === handBefore['s2-s4']
+results.facts.tidyKeepsHandEnd = handAfter['s0-s2'].split(/[ L]/)[0] === handBefore['s0-s2'].split(/[ L]/)[0]
+results.facts.tidyChangedHandDiagram = JSON.stringify(handAfter) !== JSON.stringify(handBefore)
+await undo()
 
 
 /* =========================
@@ -583,6 +645,25 @@ for (const [name, key, lines] of [['Small', 'boxes14', LINKS.length], ['Medium',
   const frames = await page.evaluate(() => { cancelAnimationFrame(window.ticking); return window.frames_.sort((a, b) => a - b) })
   results.times[key] = { openMs, perMoveMs: moveMs, worstFrameMs: Math.round(frames.at(-1) ?? 0) }
   await undo()
+}
+
+// How long Tidy takes on a large diagram, and whether the screen keeps drawing while it works.
+for (const [name, key, lines] of [['Medium', 'boxes100', grid('m', 100, 10).links.length], ['Large', 'boxes300', grid('l', 300, 20).links.length]]) {
+  await say(`Tidy on the ${name.toLowerCase()} diagram`)
+  await open(name, lines)
+  await page.evaluate(() => {
+    window.frames_ = []
+    let last = performance.now()
+    const tick = (now) => { window.frames_.push(now - last); last = now; window.ticking = requestAnimationFrame(tick) }
+    window.ticking = requestAnimationFrame(tick)
+  })
+  const begun = Date.now()
+  await tidy()
+  const tidyMs = Date.now() - begun - 700
+  const frames = await page.evaluate(() => { cancelAnimationFrame(window.ticking); return window.frames_.sort((a, b) => a - b) })
+  results.times[`tidy${key}`] = { tidyMs, worstFrameMs: Math.round(frames.at(-1) ?? 0) }
+  // Nothing was changed, and so there is nothing to undo, when the message says so.
+  if ((await page.getByText('Nothing to tidy.').count()) === 0) await undo()
 }
 
 
@@ -655,5 +736,5 @@ fs.rmSync(folder, { recursive: true, force: true })
 console.log(JSON.stringify(results, null, 2))
 const worse = Object.entries(CEILING).flatMap(([state, limits]) => Object.entries(limits).filter(([what, most]) => results.counts[state][what] > most).map(([what, most]) => `${state}.${what} is ${results.counts[state][what]}, at most ${most}`))
 assert.deepEqual(worse, [], 'the drawing got worse')
-for (const fact of ['boxStaysAsShown', 'boxOnGrid', 'oneUndoForADrag', 'escapeCancelsADrag', 'sizeStaysAsShown', 'arrangeKeepsHandPlacedBend', 'arrangeKeepsHandPlacedName', 'arrangeKeepsHandPlacedEnd', 'pulledIntoLine', 'pulledBoxStaysAsShown', 'bendMakesLine', 'bendStaysAsShown', 'bendOnGrid', 'bendOneUndo', 'bendEscapeCancels', 'bendsGoWithBoxes', 'bendDoubleClickRemoves', 'bendDoubleClickNoNameBox', 'equalGapsShown', 'equalGapKeepsPlace', 'groupPicksTogether', 'groupMovesTogether', 'ungroupFrees', 'groupButtonWorks', 'groupIsStored', 'ctrlGGroups', 'distributeBothIsOneStep', 'casesLinesStraight', 'casesHandElbowKept', 'bigcasesLinesStraight', 'casesArrangeUndoRedo', 'bigcasesArrangeUndoRedo', 'casesDragMovesOnlyThatBox', 'bigcasesDragMovesOnlyThatBox', 'lineHasAMenu', 'lineNameTypedInPlace', 'backspaceKeepsLine', 'escapeLeavesName']) assert.equal(results.facts[fact], true, fact)
+for (const fact of ['boxStaysAsShown', 'boxOnGrid', 'oneUndoForADrag', 'escapeCancelsADrag', 'sizeStaysAsShown', 'arrangeKeepsHandPlacedBend', 'arrangeKeepsHandPlacedName', 'arrangeKeepsHandPlacedEnd', 'pulledIntoLine', 'pulledBoxStaysAsShown', 'bendMakesLine', 'bendStaysAsShown', 'bendOnGrid', 'bendOneUndo', 'bendEscapeCancels', 'bendsGoWithBoxes', 'bendDoubleClickRemoves', 'bendDoubleClickNoNameBox', 'equalGapsShown', 'equalGapKeepsPlace', 'groupPicksTogether', 'groupMovesTogether', 'ungroupFrees', 'groupButtonWorks', 'groupIsStored', 'ctrlGGroups', 'distributeBothIsOneStep', 'casesLinesStraight', 'casesHandElbowKept', 'bigcasesLinesStraight', 'casesArrangeUndoRedo', 'bigcasesArrangeUndoRedo', 'casesDragMovesOnlyThatBox', 'bigcasesDragMovesOnlyThatBox', 'lineHasAMenu', 'lineNameTypedInPlace', 'backspaceKeepsLine', 'escapeLeavesName', 'tidyMovesNoBox', 'tidyAgainChangesNothing', 'tidyIsOneUndo', 'tidyRedoIsOneStep', 'tidyKeepsHandBend', 'tidyKeepsHandName', 'tidyKeepsHandEnd', 'arrangeChangedBoxesAndLines', 'arrangeWithTidyIsOneUndo', 'tidyChangedHandDiagram']) assert.equal(results.facts[fact], true, fact)
 console.log('baseline passed')

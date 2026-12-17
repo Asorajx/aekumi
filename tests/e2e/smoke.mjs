@@ -3766,6 +3766,9 @@ section('arrange', [], async () => {
     await clearPick()
     assert.equal(await arrangeButton.getAttribute('aria-label'), 'Arrange Diagram', 'with nothing picked the button arranges the diagram')
     assert.equal(await arrangeButton.isDisabled(), false)
+    await page.getByRole('button', { name: 'Arrange direction', exact: true }).click()
+    assert.equal(await page.getByRole('menuitem', { name: 'Tidy lines only' }).count(), 0, 'only an architecture diagram has Tidy lines only')
+    await page.keyboard.press('Escape')
     await arrangeButton.click()
     await eventually(async () => {
       const all = await rects()
@@ -3868,6 +3871,10 @@ section('arrange', [], async () => {
     await arrangeButton.click()
     await eventually(async () => (await placeOf('Web'))[0] < (await placeOf('Store'))[0], 'what uses something should be to the left of it')
     await noOverlap('architecture diagram')
+    // One line between two boxes is clear, so Tidy lines only has nothing to change and says so.
+    await page.getByRole('button', { name: 'Arrange direction', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Tidy lines only' }).click()
+    await page.getByText('Nothing to tidy.').waitFor()
     await page.locator('.react-flow__edge').focus()
     await page.keyboard.press('Enter')
     await page.getByRole('button', { name: 'Right panels', exact: true }).click()

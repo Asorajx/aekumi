@@ -69,6 +69,26 @@ describe('arrangeNodes', () => {
     expect(nodes()).toEqual(snapshot.diagrams[0].nodes)
   })
 
+  it('stores the ends Tidy picked with the new places, as one undo step, over the ends that were let go', () => {
+    arrangeNodes('d1', [{ id: 'a', x: 0, y: 100 }], { r1: { fromAnchor: null, drawnFrom: null } }, { r1: { drawnFrom: anchor('bottom') }, r2: { drawnFrom: anchor('top') } })
+    expect(nodes().find((n) => n.elementId === 'a')).toMatchObject({ y: 100 })
+    expect(line('r1')).toEqual({ diagramId: 'd1', relationshipId: 'r1', toAnchor: anchor('left'), dashed: true, drawnFrom: anchor('bottom') })
+    expect(line('r2')).toMatchObject({ drawnFrom: anchor('top'), drawnTo: anchor('top') })
+    expect(written).toHaveLength(1)
+    undo()
+    expect(line('r1')).toEqual(snapshot.lines![0])
+    expect(line('r2')).toEqual(snapshot.lines![1])
+    expect(nodes()).toEqual(snapshot.diagrams[0].nodes)
+  })
+
+  it('stores the ends Tidy picked even when no box moved, but does nothing when there are none', () => {
+    arrangeNodes('d1', [{ id: 'a', x: 0, y: 0 }], {}, {})
+    expect(written).toHaveLength(0)
+    arrangeNodes('d1', [{ id: 'a', x: 0, y: 0 }], {}, { r2: { drawnFrom: anchor('bottom') } })
+    expect(line('r2')).toMatchObject({ drawnFrom: anchor('bottom') })
+    expect(written).toHaveLength(1)
+  })
+
   it('removes the line when nothing is left on it, and Undo brings it back', () => {
     arrangeNodes('d1', [{ id: 'c', x: 800, y: 100 }], { r2: { drawnTo: null } })
     expect(line('r2')).toBeUndefined()

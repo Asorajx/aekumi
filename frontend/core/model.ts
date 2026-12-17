@@ -829,9 +829,9 @@ export function moveNodes(diagramId: string, moves: DiagramNode[], ends: Record<
   )
 }
 
-// Boxes put in new places by Arrange, and boundaries given the size they now need, with the lines that let go of the places they were put on.
-// Boxes that are not given stay as they are, and it is one undo step.
-export function arrangeNodes(diagramId: string, moves: { id: string; x: number; y: number; width?: number; height?: number }[], ends: Record<string, LineLook>) {
+// Boxes put in new places by Arrange, and boundaries given the size they now need, with the lines that let go of the places they were put on and the ends
+// Tidy picked for them in the new layout. Boxes that are not given stay as they are, and it is one undo step.
+export function arrangeNodes(diagramId: string, moves: { id: string; x: number; y: number; width?: number; height?: number }[], ends: Record<string, LineLook>, tidied: Record<string, LineLook> = {}) {
   const nodes = model.diagrams[diagramId].nodes
   const made = moves.flatMap((m) => {
     const before = nodes.find((n) => n.elementId === m.id)
@@ -839,9 +839,17 @@ export function arrangeNodes(diagramId: string, moves: { id: string; x: number; 
     const after = nodeOp(diagramId, { ...before, x: m.x, y: m.y, ...(m.width === undefined ? {} : { width: m.width }), ...(m.height === undefined ? {} : { height: m.height }) })
     return JSON.stringify(after) === JSON.stringify(nodeOp(diagramId, before)) ? [] : [{ forward: after, back: nodeOp(diagramId, before) }]
   })
-  if (made.length === 0) return
-  const lines = Object.keys(ends).filter((id) => model.relationships[id]).map((id) => lineChange(diagramId, id, ends[id]))
+  const both = Object.fromEntries([...new Set([...Object.keys(ends), ...Object.keys(tidied)])].map((id) => [id, { ...ends[id], ...tidied[id] }]))
+  const lines = Object.keys(both).filter((id) => model.relationships[id]).map((id) => lineChange(diagramId, id, both[id]))
+  if (made.length === 0 && Object.keys(tidied).length === 0) return
   run([...made.map((m) => m.forward), ...lines.map((l) => l.op)], [...made.map((m) => m.back), ...lines.map((l) => l.back)])
+}
+
+// Ends given to lines by Tidy. They are stored like ends drawn by hand, and it is one undo step.
+export function placeEnds(diagramId: string, ends: Record<string, LineLook>) {
+  const changed = Object.keys(ends).filter((id) => model.relationships[id]).map((id) => lineChange(diagramId, id, ends[id]))
+  if (changed.length === 0) return
+  run(changed.map((c) => c.op), changed.map((c) => c.back))
 }
 
 // A box was resized by hand. Dragging a top or left edge moves the box too, so the position is saved with the size.

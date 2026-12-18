@@ -1,6 +1,8 @@
 # Project 07 - Aekumi
 
-Duration: 26 November - 16 December 2026
+Last updated: 18 December 2026
+
+Duration: 26 November - 10 December 2026
 
 Source code: [github.com/Asorajx/Aekumi](https://github.com/Asorajx/Aekumi)
 

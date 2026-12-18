@@ -28,6 +28,16 @@ Aekumi runs on Windows 10 and 11 (64-bit).
 2. Run it and choose where to install.
 3. New versions download by themselves. Restart the app when Settings shows **Restart to update**.
 
+## Getting started
+
+1. Choose **New project**. It opens with a class diagram.
+2. Use **Add** > **Add class** to make two classes. Type a name for each, then drag one aside.
+3. Point at one class and drag from an arrow onto the other to connect them.
+4. Choose **Board** and click **+** in **Backlog** to add a task. **Link element** ties it to a class.
+5. Press **Ctrl+S** to choose where the project is saved. After that, every change is saved automatically.
+
+The [user manual](docs/USER_MANUAL.md) covers every feature.
+
 ## Running from source
 
 You'll need Node.js 24 and npm. Open a terminal in the project folder, then install the dependencies and start the app:

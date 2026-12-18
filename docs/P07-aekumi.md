@@ -38,6 +38,7 @@ A Scrumban board sits beside the model, and each task can be linked to the eleme
 | Five Diagram Types | Class, architecture, use case, sequence and wireframe diagrams, with diagrams that can be filled in from a use case. |
 | Direct Editing | Names, attributes and lines are edited on the diagram. Lines can be bent by hand, boxes line up with guides, can be aligned, distributed and grouped, and every change can be undone. |
 | Automatic Arrangement | Arrange puts a whole diagram, or the boxes picked, in order, and keeps lines apart and off other boxes. On architecture and class diagrams it also tidies the lines. Hand-set line ends, bends and names are kept. |
+| Properties Panel | One panel for every kind of element, line, message and task, built from the same few controls, with sections that open and close and show what is in them while closed. |
 | Scrumban Board | Tasks move from Backlog to Done and link to the elements they build. |
 | Templates | A project, diagram or element can be copied out as JSON text, changed by hand or by an AI, and pasted back. |
 | Export | Diagrams can be saved as PNG, JPEG or SVG images. |
@@ -143,7 +144,8 @@ Aekumi is two programs in one window, joined by Electron.
 - Changes are written to the file as the user works, so there is no Save button for a project that already has a file.
 - A new project lives in the app's data folder until it is saved, so a crash before the first save loses nothing.
 - Diagrams made from other diagrams only suggest classes the names make clear. Entity classes are left for the user to add.
-- Light, dark and system themes, following Windows by default, with a choice of accent colours.
+- Light, dark and system themes, following Windows by default, with a choice of accent colours. Fields, tiles and outlines take their colours from the theme, so every theme and accent follows without extra colours.
+- The Properties panel is built from a few shared controls, so a new field looks and behaves like the others in every diagram type.
 
 ### 4.4 Installation & Usage
 
@@ -167,7 +169,7 @@ GitHub Actions runs type-checking, the build and the unit tests on Windows for e
 
 ## 6. Testing & Findings
 
-Aekumi has 1,045 unit tests and an end-to-end test of 19 sections with 825 checks, all passing. A separate baseline check measures the quality of drawn diagrams.
+Aekumi has 1,087 unit tests and an end-to-end test of 20 sections with 833 checks, all passing. A separate baseline check measures the quality of drawn diagrams.
 
 The unit tests cover the model, undo history, connection rules, templates, arrangement, alignment, grouping, line routing, export and the derived diagrams. The template guide's example is checked by the tests, so it cannot go out of date.
 

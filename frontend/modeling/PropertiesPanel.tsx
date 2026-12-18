@@ -7,6 +7,7 @@ import { DIAGRAM_KINDS } from '../../shared/diagramKinds'
 import { NOTE_STYLES, STEREOTYPES } from '../../shared/schema'
 import { DEVICE_LABELS, DEVICE_NAMES, DEVICES, deviceOf, hasField, TARGET_ACTIONS, WIRE, WIRE_ACTIONS, WIRE_EVENTS, WIRE_KINDS } from '../../shared/wireKinds'
 import type { WireKind } from '../../shared/wireKinds'
+import { controlledSizes } from '../../shared/wireLayout'
 import { diagramLines, projectLines } from '../../shared/templateStats'
 import { isOwned } from '../../shared/schema'
 import type { NoteStyle, WireEvent } from '../../shared/schema'
@@ -281,6 +282,10 @@ function PartSection({ id, diagramId, onShowElement }: { id: string; diagramId: 
   const device = deviceOf(size.width, size.height)
   // Typing a size is the same as dragging the edge of the box, so the device follows it.
   const resize = (next: Partial<typeof size>) => box && resizeNode(diagramId, id, { x: box.x, y: box.y, ...size, ...next }, true)
+  // A size that the layout of the part it is in sets is shown, but not typed, because arranging would put it back.
+  const parent = el.parentId ? elements[el.parentId] : undefined
+  const controlled = controlledSizes(p, parent?.type === 'wire' ? parent.properties : undefined)
+  const why = { stretch: 'Set by the layout of the part it is in', fill: 'Set to fill the part it is in' }
   const column = layout?.direction !== 'row'
   const aligns = [
     { value: 'start' as const, label: column ? 'Align left' : 'Align top', icon: <AlignStartIcon /> },
@@ -322,14 +327,16 @@ function PartSection({ id, diagramId, onShowElement }: { id: string; diagramId: 
           {has('disabled') && check('Disabled', 'disabled')}
         </div>
       )}
-      {has('device') && (
+      {box && (
         <Section id="wire-size" title="Size" summary={`${size.width} × ${size.height}`}>
-          <select aria-label="Device" value={device} onChange={(e) => setDevice(diagramId, id, e.target.value as typeof DEVICE_NAMES[number])}>
-            {DEVICE_NAMES.map((d) => <option key={d} value={d}>{DEVICE_LABELS[d]}{d === 'custom' ? '' : ` · ${DEVICES[d].width} × ${DEVICES[d].height}`}</option>)}
-          </select>
+          {has('device') && (
+            <select aria-label="Device" value={device} onChange={(e) => setDevice(diagramId, id, e.target.value as typeof DEVICE_NAMES[number])}>
+              {DEVICE_NAMES.map((d) => <option key={d} value={d}>{DEVICE_LABELS[d]}{d === 'custom' ? '' : ` · ${DEVICES[d].width} × ${DEVICES[d].height}`}</option>)}
+            </select>
+          )}
           <div className="inspector-pair">
-            <NumberField label="Width" prefix="W" value={size.width} min={20} onCommit={(width) => resize({ width })} />
-            <NumberField label="Height" prefix="H" value={size.height} min={20} onCommit={(height) => resize({ height })} />
+            <NumberField label="Width" prefix="W" value={size.width} min={20} max={10000} locked={controlled.width && why[controlled.width]} onCommit={(width) => resize({ width })} />
+            <NumberField label="Height" prefix="H" value={size.height} min={10} max={10000} locked={controlled.height && why[controlled.height]} onCommit={(height) => resize({ height })} />
           </div>
         </Section>
       )}

@@ -3383,6 +3383,10 @@ section('wireframe inspector', [], async () => {
   const wide = inspector.getByLabel('Width', { exact: true })
   const tall = inspector.getByLabel('Height', { exact: true })
   const device = inspector.getByLabel('Device', { exact: true })
+  const type = async (field, text) => {
+    await field.fill(text)
+    await field.press('Enter')
+  }
   await wide.fill('911')
   await wide.press('Enter')
   await eventually(async () => (await device.inputValue()) === 'custom' && (await wide.inputValue()) === '911', 'typing a width should keep it as it is and make the device custom')
@@ -3404,6 +3408,36 @@ section('wireframe inspector', [], async () => {
   await eventually(async () => (await event.locator('.inspector-event-line').innerText()) === 'Click → Submit', 'changing the action should change the line')
   await event.getByRole('button', { name: 'Remove event', exact: true }).click()
   await eventually(async () => (await event.count()) === 0, 'the cross should remove the event')
+
+  // Every part has a size. A typed size is kept as it is, and a bad one puts the old one back. A part inside a column that stretches has its width
+  // set by the column, so the width is shown but cannot be typed.
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Layout', exact: true }).hover()
+  await page.getByRole('menuitem', { name: 'Card', exact: true }).click()
+  await page.keyboard.press('Escape')
+  const card = page.locator('.react-flow__node-wire').nth(1)
+  // The card is made beside the screen, so it is dragged into it.
+  const there = await card.boundingBox()
+  const screenAt = await parts.first().boundingBox()
+  await page.mouse.move(there.x + 10, there.y + 10)
+  await page.mouse.down()
+  await page.mouse.move(screenAt.x + 40, screenAt.y + 120, { steps: 8 })
+  await page.mouse.up()
+  await card.click({ position: { x: 10, y: 10 }, force: true })
+  await type(wide, '333')
+  await type(tall, '101')
+  await eventually(async () => (await wide.inputValue()) === '333' && (await tall.inputValue()) === '101', 'a card should keep the size that is typed')
+  for (const bad of ['abc', '-5', '5', '99999', '12.5']) {
+    await type(wide, bad)
+    assert.equal(await wide.inputValue(), '333', `${bad} should not be taken as a width`)
+  }
+  assert.equal(await inspector.getByLabel('Fixed size').isChecked(), false, 'typing a size should not turn on Fixed size')
+  await parts.first().click({ position: { x: 10, y: 10 }, force: true })
+  await inspector.getByRole('radio', { name: 'Column', exact: true }).click()
+  await inspector.getByRole('radio', { name: 'Stretch', exact: true }).click()
+  await card.click({ position: { x: 10, y: 10 }, force: true })
+  await eventually(async () => (await inspector.getByLabel(/^Width, /).getAttribute('readonly')) !== null, 'a column that stretches should set the width of the parts in it')
+  assert.equal(await inspector.getByLabel('Height', { exact: true }).getAttribute('readonly'), null, 'the height of a part in a column can still be typed')
   await app.close()
   fs.rmSync(inspectorFile, { force: true })
 })

@@ -39,16 +39,16 @@ export default function TaskPanel({ taskId, onShowElement }: { taskId: string | 
   return (
     <aside className="properties">
       <div className="inspector">
-        <Row label="Title">
-          <input
-            ref={title}
-            aria-label="Title"
-            value={task.title}
-            onFocus={(e) => (before.current = e.target.value)}
-            onChange={(e) => updateTask(task.id, { title: e.target.value }, true)}
-            onKeyDown={(e) => leave(e, () => updateTask(task.id, { title: before.current }))}
-          />
-        </Row>
+        <input
+          ref={title}
+          className="inspector-title-field"
+          aria-label="Title"
+          placeholder="Title"
+          value={task.title}
+          onFocus={(e) => (before.current = e.target.value)}
+          onChange={(e) => updateTask(task.id, { title: e.target.value }, true)}
+          onKeyDown={(e) => leave(e, () => updateTask(task.id, { title: before.current }))}
+        />
         <Row label="Status">
           <select aria-label="Status" value={task.status} onChange={(e) => moveTask(task.id, e.target.value as Status)}>
             {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}

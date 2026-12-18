@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
-import { ChevronRightIcon } from './icons'
+import { ChevronRightIcon, LockIcon } from './icons'
 
 
 /* =========================
@@ -118,11 +118,12 @@ type NumberFieldProps = {
   onCommit: (value: number) => void
   min?: number
   max?: number
+  locked?: string // Why it cannot be typed in. It still shows its value, with a lock and the reason when it is hovered or focused.
 }
 
 // A whole number. What is typed is kept until the field is left or Enter is pressed, and anything that is not a whole number in range puts the old one back.
 // Escape puts back what was there when the field was entered, and the arrow keys step by one, or ten with Shift.
-export function NumberField({ label, prefix, value, onCommit, min = 0, max = 100000 }: NumberFieldProps) {
+export function NumberField({ label, prefix, value, onCommit, min = 0, max = 100000, locked }: NumberFieldProps) {
   const [draft, setDraft] = useState(String(value))
   const focused = useRef(false)
   const entered = useRef(value)
@@ -146,7 +147,7 @@ export function NumberField({ label, prefix, value, onCommit, min = 0, max = 100
     } else if (e.key === 'Enter') {
       e.preventDefault()
       e.currentTarget.blur()
-    } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    } else if (!locked && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       e.preventDefault()
       const next = Math.min(max, Math.max(min, (take(draft) ?? value) + (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1)))
       setDraft(String(next))
@@ -155,11 +156,12 @@ export function NumberField({ label, prefix, value, onCommit, min = 0, max = 100
   }
 
   return (
-    <label className="inspector-number" data-tip={label}>
-      <span className="inspector-affix" aria-hidden="true">{prefix}</span>
+    <label className={`inspector-number${locked ? ' locked' : ''}`} data-tip={locked ? `${label}: ${locked}` : label}>
+      <span className="inspector-affix" aria-hidden="true">{locked ? <LockIcon size={12} /> : prefix}</span>
       <input
         inputMode="numeric"
-        aria-label={label}
+        aria-label={locked ? `${label}, ${locked}` : label}
+        readOnly={!!locked}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onFocus={(e) => {

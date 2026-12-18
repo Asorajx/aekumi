@@ -50,7 +50,20 @@ function natural(p: LayoutIn): { width: number; height: number } {
   return { width: wide ? Math.max(meta.width, up(longest * CHARACTER + 50)) : meta.width, height: listed ? Math.max(meta.height, up((p.items?.length ?? 0) * ITEM_HEIGHT + 30)) : meta.height }
 }
 
-const direction = (p: LayoutIn) => p.layout?.direction ?? (p.kind === 'navbar' || p.kind === 'tabs' ? 'row' : 'column')
+const direction = (p: Pick<LayoutIn, 'kind' | 'layout'>) => p.layout?.direction ?? (p.kind === 'navbar' || p.kind === 'tabs' ? 'row' : 'column')
+
+// The sizes of a part that the layout sets when the part it is in is arranged, so a size that is typed would be replaced. A column that stretches
+// sets the width of what is in it, a row that stretches sets the height, and a part that asks to fill takes the width of what holds it.
+export type ControlledSize = 'stretch' | 'fill'
+export function controlledSizes(own: Pick<LayoutIn, 'layout'>, parent: Pick<LayoutIn, 'kind' | 'layout'> | undefined): { width?: ControlledSize; height?: ControlledSize } {
+  if (!parent) return {}
+  const stretch = parent.layout?.align === 'stretch'
+  const row = direction(parent) === 'row'
+  return {
+    ...(own.layout?.width === 'fill' ? { width: 'fill' as const } : !row && stretch ? { width: 'stretch' as const } : {}),
+    ...(row && stretch ? { height: 'stretch' as const } : {}),
+  }
+}
 
 // Lays out one part and what is in it, with the width it is given by what holds it when its own width is not given. Places are relative to its parent.
 function place(p: LayoutIn, given: number | undefined): LayoutOut {

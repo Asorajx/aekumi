@@ -1397,6 +1397,11 @@ body.dock-dragging * {
   gap: var(--space-1);
 }
 
+/* The title of a task is a field of its own, a little stronger than the rest. */
+.properties .inspector .inspector-title-field {
+  font-weight: 600;
+}
+
 /* What the picked thing is, for a panel that has no picture of it. */
 .inspector-kind {
   display: flex;
@@ -1462,6 +1467,10 @@ body.dock-dragging * {
 .properties .inspector-number input {
   padding-left: 28px;
   font-variant-numeric: tabular-nums;
+}
+
+.properties .inspector-number.locked input {
+  color: var(--text-muted);
 }
 
 .inspector-affix {

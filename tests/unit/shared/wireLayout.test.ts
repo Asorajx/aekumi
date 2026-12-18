@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { layoutParts, LAYOUT_GAP, LAYOUT_PADDING, SCREEN_GAP } from '../../../shared/wireLayout'
+import { controlledSizes, layoutParts, LAYOUT_GAP, LAYOUT_PADDING, SCREEN_GAP } from '../../../shared/wireLayout'
 import type { LayoutIn, LayoutOut } from '../../../shared/wireLayout'
 
 
@@ -103,5 +103,33 @@ describe('a screen', () => {
     expect([kept.width, kept.height]).toEqual([390, 840])
     const [fitted] = layoutParts([part('screen', { device: 'mobile', layout: { direction: 'column', height: 'hug' } }, tall)], { x: 0, y: 0 })
     expect(fitted.height).toBeGreaterThan(840)
+  })
+})
+
+describe('controlledSizes', () => {
+  it('has nothing controlled for a part that is not in another', () => {
+    expect(controlledSizes({}, undefined)).toEqual({})
+  })
+
+  it('has the width set by a column that stretches, and the height set by a row that stretches', () => {
+    const column = { kind: 'container' as const, layout: { direction: 'column' as const, align: 'stretch' as const } }
+    const row = { kind: 'container' as const, layout: { direction: 'row' as const, align: 'stretch' as const } }
+    expect(controlledSizes({}, column)).toEqual({ width: 'stretch' })
+    expect(controlledSizes({}, row)).toEqual({ height: 'stretch' })
+  })
+
+  it('has nothing controlled when the part it is in does not stretch, or has no layout', () => {
+    expect(controlledSizes({}, { kind: 'container', layout: { direction: 'column', align: 'center' } })).toEqual({})
+    expect(controlledSizes({}, { kind: 'container' })).toEqual({})
+  })
+
+  it('has the width of a part that asks to fill set, whichever way the part it is in goes', () => {
+    const own = { layout: { direction: 'column' as const, width: 'fill' as const } }
+    expect(controlledSizes(own, { kind: 'container' })).toEqual({ width: 'fill' })
+    expect(controlledSizes(own, { kind: 'navbar' })).toEqual({ width: 'fill' })
+  })
+
+  it('treats a navbar or tabs as a row, which stretches the height', () => {
+    expect(controlledSizes({}, { kind: 'navbar', layout: { direction: 'row', align: 'stretch' } })).toEqual({ height: 'stretch' })
   })
 })

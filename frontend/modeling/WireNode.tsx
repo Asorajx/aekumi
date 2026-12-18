@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { NodeProps } from '@xyflow/react'
-import { DEVICE_LABELS, WIRE } from '../../shared/wireKinds'
+import { DEVICE_LABELS, deviceOf, WIRE } from '../../shared/wireKinds'
 import type { WireKind } from '../../shared/wireKinds'
 import { setPart, useModel } from '../core/model'
 import { NoteEditor, Resizer, useEditOnClick } from './nodes'
@@ -61,7 +61,7 @@ function Body({ kind, items, checked }: { kind: WireKind; items: string[]; check
 // Double-click a part, or click it when it is picked, to type its text. A part without text has nothing to type.
 export function WireNode({ data, selected }: NodeProps) {
   const { elements } = useModel()
-  const { elementId, renaming, onEditDone, onResize } = data as NodeData
+  const { elementId, width, height, renaming, onEditDone, onResize } = data as NodeData
   const el = elements[elementId]
   const [editing, setEditing] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -87,7 +87,7 @@ export function WireNode({ data, selected }: NodeProps) {
       {p.kind === 'screen' && (
         <div className="wire-screen-bar">
           <div className="wire-text">{label}</div>
-          <span className="wire-device">{DEVICE_LABELS[p.device ?? 'desktop']}</span>
+          <span className="wire-device">{DEVICE_LABELS[deviceOf(width ?? WIRE.screen.width, height ?? WIRE.screen.height)]}</span>
         </div>
       )}
       {p.kind !== 'screen' && (label || typing) && <div className="wire-text">{label}{p.required && !typing ? <span className="wire-required"> *</span> : null}</div>}

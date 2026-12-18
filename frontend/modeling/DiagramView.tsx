@@ -196,6 +196,8 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
           style: getModel().elements[n.elementId]?.type === 'actor' ? { width: n.width ?? ACTOR_SIZE.width, minHeight: n.height ?? ACTOR_SIZE.height } : getModel().elements[n.elementId]?.type === 'wire' ? { width: n.width, height: n.height } : { width: n.width, minHeight: n.height },
           data: {
             elementId: n.elementId,
+            width: n.width,
+            height: n.height,
             renaming: renameId === n.elementId,
             onEditDone: () => setRenameId(null),
             onResize: (box: { x: number; y: number; width: number; height: number }) => resizeNode(diagramId, n.elementId, box),

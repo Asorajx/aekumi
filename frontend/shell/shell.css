@@ -612,7 +612,7 @@
 }
 
 .palette-item:hover:not(:disabled) {
-  background: var(--surface-raised);
+  background: var(--hover);
 }
 
 .palette-item:focus-visible {
@@ -638,14 +638,15 @@
   gap: 2px;
   min-height: 72px;
   padding: var(--space-2) 2px var(--space-1);
-  background: color-mix(in srgb, var(--surface-raised) 55%, transparent);
+  border: 1px solid var(--border);
   font-size: var(--text-xs);
   line-height: 1.25;
   text-align: center;
 }
 
 .palette-grid .palette-item:hover:not(:disabled) {
-  background: var(--surface-raised);
+  border-color: var(--border-strong);
+  background: var(--hover);
 }
 
 /* A name takes room for two lines, so the drawings are at the same height whether a name has one line or two. */
@@ -1339,4 +1340,384 @@ body.dock-dragging * {
   flex-shrink: 0;
   color: var(--text-faint);
   font-size: var(--text-sm);
+}
+
+
+/* =========================
+   Inspector
+   ========================= */
+
+/* What the panel shows for a part of a wireframe: its picture and name, then fields in rows, then sections that open and close. */
+.inspector {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Fields have a light fill and a soft outline that gets stronger when the pointer is over them, and the ring of the accent when they are typed in.
+   Text that cannot be edited has neither. */
+.properties .inspector input:not([type="checkbox"]),
+.properties .inspector select,
+.properties .inspector textarea {
+  border-color: var(--border-strong);
+  background: var(--field);
+}
+
+.properties .inspector input:not([type="checkbox"]),
+.properties .inspector select {
+  height: 28px;
+  padding-block: 0;
+}
+
+.properties .inspector input:not([type="checkbox"]):hover,
+.properties .inspector select:hover,
+.properties .inspector textarea:hover {
+  border-color: var(--control-edge);
+}
+
+.properties .inspector input:not([type="checkbox"]):focus-visible,
+.properties .inspector select:focus-visible,
+.properties .inspector textarea:focus-visible {
+  border-color: var(--focus);
+  background: var(--surface);
+}
+
+.properties .inspector input:disabled,
+.properties .inspector select:disabled {
+  border-color: var(--border);
+  background: transparent;
+}
+
+.inspector .segmented {
+  background: var(--field);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* The picture of the type is on a tile, as in the Palette, with the fields that name the part stacked beside it. */
+.inspector-identity {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+.inspector-identity .palette-preview {
+  width: 56px;
+  height: 100%;
+  min-height: 60px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: none;
+}
+
+.inspector-identity-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* What the picked thing is, for a panel that has no picture of it. */
+.inspector-kind {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+/* The two boxes a line joins, with the button that turns it round under them. */
+.inspector .button {
+  min-height: 28px;
+  padding-block: 0;
+  font-size: var(--text-sm);
+}
+
+.inspector .panel-link {
+  padding-inline: var(--space-1);
+}
+
+.inspector-ends {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+/* A field with its name beside it. */
+.inspector-row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+}
+
+.inspector-name {
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+
+/* A field with its name above it. */
+.inspector-labelled {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Two fields side by side. */
+.inspector-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+/* A number has its letter or picture inside the box, before it. */
+.properties .inspector-number {
+  position: relative;
+  flex-direction: row;
+  align-items: center;
+}
+
+.properties .inspector-number input {
+  padding-left: 28px;
+  font-variant-numeric: tabular-nums;
+}
+
+.inspector-affix {
+  position: absolute;
+  left: var(--space-2);
+  display: grid;
+  place-items: center;
+  width: 16px;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* Switches in two columns. */
+.properties .inspector-checks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-1) var(--space-3);
+}
+
+/* A choice with a picture and a name on each button. The one that is chosen has the soft accent colour and its outline, and the others are plain. */
+.inspector-choice {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.inspector-choice button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: 52px;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
+}
+
+.inspector-choice button:hover {
+  border-color: var(--border-strong);
+  background: var(--hover);
+  color: var(--text);
+}
+
+.inspector-choice button[aria-checked="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.inspector-choice button[aria-checked="true"] svg {
+  color: var(--accent-hover);
+}
+
+.inspector-choice button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* A section has a line above it. Its heading is a button that opens and closes it, with the arrow first, then the name, then what is inside while it
+   is closed, then an action of its own. */
+.inspector-section {
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--border);
+}
+
+.inspector > .inspector-section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.inspector-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-control);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+  transition: background var(--transition);
+}
+
+.inspector-heading::-webkit-details-marker {
+  display: none;
+}
+
+.inspector-heading:hover {
+  background: var(--hover);
+}
+
+.inspector-heading:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.inspector-heading > svg {
+  flex-shrink: 0;
+  color: var(--text-faint);
+  transition: transform var(--transition);
+}
+
+.inspector-section[open] > .inspector-heading > svg {
+  transform: rotate(90deg);
+}
+
+.inspector-title {
+  flex-shrink: 0;
+}
+
+/* What is inside, shown beside the heading while it is closed. */
+.inspector-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-weight: 400;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inspector-summary.empty {
+  color: var(--text-faint);
+}
+
+.inspector-section[open] > .inspector-heading .inspector-summary {
+  display: none;
+}
+
+.inspector-action {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.inspector-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-1) 0 var(--space-2);
+}
+
+/* An event is one line: what happens and what it does, with its target under it. Its remove button shows when the pointer is over it or it has focus.
+   Opening it shows the fields. */
+.inspector-event {
+  position: relative;
+}
+
+.inspector-event-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-1) 32px var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text);
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.inspector-event-head:hover {
+  border-color: var(--border-strong);
+  background: var(--hover);
+}
+
+.inspector-event.open .inspector-event-head {
+  border-color: var(--accent);
+}
+
+.inspector-event-head:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.inspector-event-line {
+  font-weight: 600;
+}
+
+.inspector-event-target {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inspector-event-remove {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  opacity: 0;
+}
+
+.inspector-event:hover .inspector-event-remove,
+.inspector-event:focus-within .inspector-event-remove,
+.inspector-event.open .inspector-event-remove {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .inspector-event-remove {
+    opacity: 1;
+  }
+}
+
+.inspector-event-edit {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-1);
+  padding-top: var(--space-1);
+}
+
+.inspector-event-edit > :nth-child(n + 3) {
+  grid-column: 1 / -1;
 }

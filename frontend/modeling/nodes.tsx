@@ -194,7 +194,7 @@ const saveName = (id: string, current: string, text: string) => {
 }
 
 // The diagram can ask a node to start renaming, for example from the right-click menu or when it is created.
-export type NodeData = { elementId: string; renaming?: boolean; onEditDone?: () => void; onResize?: (box: { x: number; y: number; width: number; height: number }) => void; onTabOut?: (direction: 1 | -1) => void }
+export type NodeData = { elementId: string; width?: number; height?: number; renaming?: boolean; onEditDone?: () => void; onResize?: (box: { x: number; y: number; width: number; height: number }) => void; onTabOut?: (direction: 1 | -1) => void }
 
 // The height a box needs for its content: its parts one under the other, plus its padding and border.
 function naturalHeight(box: HTMLElement) {

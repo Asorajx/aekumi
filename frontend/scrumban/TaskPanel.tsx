@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { CloseIcon } from '../components/icons'
+import { Row, Section } from '../components/Inspector'
 import { isOwned, STATUSES } from '../../shared/schema'
 import type { Status } from '../../shared/schema'
 import { STATUS_LABELS } from './Board'
@@ -37,50 +38,53 @@ export default function TaskPanel({ taskId, onShowElement }: { taskId: string | 
 
   return (
     <aside className="properties">
-      <label>
-        Title
-        <input
-          ref={title}
-          value={task.title}
-          onFocus={(e) => (before.current = e.target.value)}
-          onChange={(e) => updateTask(task.id, { title: e.target.value }, true)}
-          onKeyDown={(e) => leave(e, () => updateTask(task.id, { title: before.current }))}
-        />
-      </label>
-      <label>
-        Description
-        <textarea
-          rows={4}
-          value={task.description}
-          onFocus={(e) => (before.current = e.target.value)}
-          onChange={(e) => updateTask(task.id, { description: e.target.value }, true)}
-          onKeyDown={(e) => leave(e, () => updateTask(task.id, { description: before.current }), true)}
-        />
-      </label>
-      <label>
-        Status
-        <select value={task.status} onChange={(e) => moveTask(task.id, e.target.value as Status)}>
-          {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
+      <div className="inspector">
+        <Row label="Title">
+          <input
+            ref={title}
+            aria-label="Title"
+            value={task.title}
+            onFocus={(e) => (before.current = e.target.value)}
+            onChange={(e) => updateTask(task.id, { title: e.target.value }, true)}
+            onKeyDown={(e) => leave(e, () => updateTask(task.id, { title: before.current }))}
+          />
+        </Row>
+        <Row label="Status">
+          <select aria-label="Status" value={task.status} onChange={(e) => moveTask(task.id, e.target.value as Status)}>
+            {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
+          </select>
+        </Row>
+        <Section id="task-description" title="Description" summary={task.description ? task.description.split('\n')[0] : 'None'} empty={!task.description}>
+          <textarea
+            rows={4}
+            aria-label="Description"
+            placeholder="Add a description"
+            value={task.description}
+            onFocus={(e) => (before.current = e.target.value)}
+            onChange={(e) => updateTask(task.id, { description: e.target.value }, true)}
+            onKeyDown={(e) => leave(e, () => updateTask(task.id, { description: before.current }), true)}
+          />
+        </Section>
+
+        <Section id="task-elements" title="Elements" summary={task.elementIds.length === 0 ? 'None' : String(task.elementIds.length)} empty={task.elementIds.length === 0}>
+        {task.elementIds.map((id) => (
+          <div className="attribute-row link-row" key={id}>
+            <button className="element-link" onClick={() => onShowElement(id)}>{elements[id].name}</button>
+            <button className="icon-button" aria-label={`Unlink ${elements[id].name}`} onClick={() => updateTask(task.id, { elementIds: task.elementIds.filter((e) => e !== id) })}><CloseIcon /></button>
+          </div>
+        ))}
+        <select
+          aria-label="Link element"
+          value=""
+          onChange={(e) => e.target.value && updateTask(task.id, { elementIds: [...task.elementIds, e.target.value] })}
+        >
+          <option value="">Link element…</option>
+          {unlinked.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
         </select>
-      </label>
+        </Section>
 
-      <div className="section-label">Elements</div>
-      {task.elementIds.map((id) => (
-        <div className="attribute-row link-row" key={id}>
-          <button className="element-link" onClick={() => onShowElement(id)}>{elements[id].name}</button>
-          <button className="icon-button" aria-label={`Unlink ${elements[id].name}`} onClick={() => updateTask(task.id, { elementIds: task.elementIds.filter((e) => e !== id) })}><CloseIcon /></button>
-        </div>
-      ))}
-      <select
-        aria-label="Link element"
-        value=""
-        onChange={(e) => e.target.value && updateTask(task.id, { elementIds: [...task.elementIds, e.target.value] })}
-      >
-        <option value="">Link element…</option>
-        {unlinked.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-      </select>
-
-      <button className="button button-danger button-block" onClick={() => deleteTask(task.id)}>Delete task</button>
+        <button className="button button-danger button-block" onClick={() => deleteTask(task.id)}>Delete task</button>
+      </div>
     </aside>
   )
 }

@@ -263,6 +263,18 @@ describe('a screen', () => {
     expect(node(s)).toMatchObject({ width: 390, height: 840 })
   })
 
+  it('keeps a size that is typed as it is, snaps a size that is dragged to the grid, and keeps a typed size when it is moved or undone', () => {
+    const s = addPart('w', 'screen', { x: 0, y: 0 })
+    resizeNode('w', s, { x: 0, y: 0, width: 911, height: 603 }, true)
+    expect(node(s)).toMatchObject({ width: 911, height: 603 })
+    moveNodes('w', [{ ...node(s), x: 100 }])
+    expect(node(s)).toMatchObject({ x: 100, width: 911, height: 603 })
+    resizeNode('w', s, { x: 100, y: 0, width: 937, height: 640 })
+    expect(node(s)).toMatchObject({ width: 940, height: 640 })
+    undo()
+    expect(node(s)).toMatchObject({ width: 911, height: 603 })
+  })
+
   it('keeps its size when it is set to custom', () => {
     const s = addPart('w', 'screen', { x: 0, y: 0 })
     setDevice('w', s, 'custom')

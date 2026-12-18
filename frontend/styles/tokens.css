@@ -69,6 +69,7 @@
   --bg: var(--page-white);
   --surface: var(--white);
   --surface-raised: var(--grey);
+  --field: color-mix(in srgb, var(--surface-raised) 50%, transparent); /* The light fill of a field that can be edited, so it is not as heavy as the raised surface. */
   --board-lane: var(--grey-light);
   --border: var(--grey-border);
   --border-strong: var(--grey-border-mid);

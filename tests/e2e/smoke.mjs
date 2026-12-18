@@ -3161,7 +3161,7 @@ section('wireframe', [], async () => {
   // The type of a picked part is typed in the panel. Every type is listed when the field is entered, and typing narrows them. Text that is not a type puts the old one back.
   await parts.nth(1).click({ position: { x: 10, y: 10 } })
   await page.getByRole('button', { name: 'Right panels', exact: true }).click()
-  const kindField = page.locator('section[data-panel="properties"]').locator('label', { hasText: /^Type/ }).locator('input')
+  const kindField = page.locator('section[data-panel="properties"]').getByLabel('Type', { exact: true })
   await kindField.focus()
   assert.ok((await page.locator('.field-suggestions button').count()) > 20, 'entering the field should list every type')
   await kindField.fill('lin')
@@ -3170,6 +3170,7 @@ section('wireframe', [], async () => {
   await kindField.fill('nonsense')
   await kindField.blur()
   assert.equal(await kindField.inputValue(), 'Link', 'text that is not a kind should put the old one back')
+
   await page.getByRole('button', { name: 'Right panels', exact: true }).click()
 
   // New parts land in view, even when others are already there.
@@ -3360,6 +3361,51 @@ section('wireframe', [], async () => {
   await app.close()
   fs.rmSync(wireFile, { force: true })
   fs.rmSync(wireDir, { recursive: true, force: true })
+})
+
+section('wireframe inspector', [], async () => {
+  // The panel of a part: a screen has its device and its size, which are typed or dragged, and what a part lays out is chosen with buttons.
+  const inspectorFile = path.join(os.tmpdir(), `aekumi-inspector-${Date.now()}.aekumi`)
+  app = await _electron.launch({ executablePath: String(electronPath), args: ['.', inspectorFile, settingsFlag] })
+  page = await app.firstWindow()
+  await page.bringToFront()
+  await addDiagramFromMenu('Wireframe')
+  await page.locator('.sidebar').getByText('Wireframe 1').first().waitFor()
+  const parts = page.locator('.react-flow__node-wire')
+  await page.getByRole('button', { name: 'Right panels', exact: true }).click()
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Layout', exact: true }).hover()
+  await page.getByRole('menuitem', { name: 'Screen', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await parts.first().click({ position: { x: 10, y: 10 }, force: true })
+  // A size that is typed is kept as it is and makes the device custom, and a device gives its size.
+  const inspector = page.locator('section[data-panel="properties"]')
+  const wide = inspector.getByLabel('Width', { exact: true })
+  const tall = inspector.getByLabel('Height', { exact: true })
+  const device = inspector.getByLabel('Device', { exact: true })
+  await wide.fill('911')
+  await wide.press('Enter')
+  await eventually(async () => (await device.inputValue()) === 'custom' && (await wide.inputValue()) === '911', 'typing a width should keep it as it is and make the device custom')
+  await device.selectOption('mobile')
+  await eventually(async () => (await wide.inputValue()) === '390' && (await tall.inputValue()) === '840', 'choosing a device should give its size')
+  await tall.fill('abc')
+  await tall.press('Enter')
+  assert.equal(await tall.inputValue(), '840', 'a height that is not a number should put the old one back')
+  await inspector.getByRole('radio', { name: 'Column', exact: true }).click()
+  await eventually(async () => (await inspector.getByRole('radio', { name: 'Align left' }).getAttribute('aria-checked')) === 'true', 'a column should show its lining up buttons')
+  await inspector.getByRole('radio', { name: 'Row', exact: true }).click()
+  await eventually(async () => (await inspector.getByRole('radio', { name: 'Align top' }).count()) === 1, 'a row should name its lining up buttons for a row')
+
+  // An event is one line until it is opened, and the plus beside the heading adds one without closing or opening anything else.
+  await inspector.getByRole('button', { name: 'Add event', exact: true }).click()
+  const event = inspector.locator('.inspector-event')
+  await eventually(async () => (await event.count()) === 1 && (await event.locator('.inspector-event-line').innerText()) === 'Click → Navigate', 'adding an event should show it as a line')
+  await inspector.getByLabel('Action', { exact: true }).selectOption('submit')
+  await eventually(async () => (await event.locator('.inspector-event-line').innerText()) === 'Click → Submit', 'changing the action should change the line')
+  await event.getByRole('button', { name: 'Remove event', exact: true }).click()
+  await eventually(async () => (await event.count()) === 0, 'the cross should remove the event')
+  await app.close()
+  fs.rmSync(inspectorFile, { force: true })
 })
 
 section('export', [], async () => {

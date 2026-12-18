@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { allowedRelationshipTypes } from '../../shared/relationshipRules'
-import { ChevronRightIcon } from '../components/icons'
+import { AlignCenterIcon, AlignEndIcon, AlignStartIcon, AlignStretchIcon, CloseIcon, ColumnLayoutIcon, FreeLayoutIcon, GapIcon, PaddingIcon, PlusIcon, RowLayoutIcon } from '../components/icons'
+import { ChoiceGroup, IconGroup, Identity, Kind, Labelled, NumberField, openSection, Row, Section } from '../components/Inspector'
 import { DIAGRAM_KINDS } from '../../shared/diagramKinds'
 import { NOTE_STYLES, STEREOTYPES } from '../../shared/schema'
-import { DEVICE_LABELS, DEVICE_NAMES, DEVICES, hasField, LAYOUT_ALIGNS, LAYOUT_DIRECTIONS, TARGET_ACTIONS, WIRE, WIRE_ACTIONS, WIRE_EVENTS, WIRE_KINDS } from '../../shared/wireKinds'
+import { DEVICE_LABELS, DEVICE_NAMES, DEVICES, deviceOf, hasField, TARGET_ACTIONS, WIRE, WIRE_ACTIONS, WIRE_EVENTS, WIRE_KINDS } from '../../shared/wireKinds'
 import type { WireKind } from '../../shared/wireKinds'
 import { diagramLines, projectLines } from '../../shared/templateStats'
 import { isOwned } from '../../shared/schema'
 import type { NoteStyle, WireEvent } from '../../shared/schema'
-import { canReverse, reverseRelationship, setMessageKind, setMessageOperation, setDevice, setNoteStyle, setNoteText, setPart, setRelationshipType, setStereotype, setTechnology, updateElement, updateFragment, updateLine, updateMessage, updateRelationship, useModel } from '../core/model'
+import { canReverse, resizeNode, reverseRelationship, setMessageKind, setMessageOperation, setDevice, setNoteStyle, setNoteText, setPart, setRelationshipType, setStereotype, setTechnology, updateElement, updateFragment, updateLine, updateMessage, updateRelationship, useModel } from '../core/model'
 import type { RelationshipText } from '../core/model'
 import { lineKey } from '../core/reducer'
 import { usePicked } from '../core/selection'
 import { hosts } from '../shell/dockHosts'
+import { Preview } from '../shell/Palette'
 import { sourceOf } from '../core/templateImport'
 import { diagramsWith, tasksWith } from '../core/usage'
 import { formatOperation } from './attributeText'
@@ -35,17 +37,20 @@ type FieldProps = {
   onChange?: (value: string) => void // Called as it is typed in.
   onCommit?: (value: string) => void // Called when it is left, or Enter is pressed.
   multiline?: boolean
+  bare?: boolean // The name is only for assistive technology, because the field is in a row that shows it, or has a picture beside it.
   suggestions?: readonly string[] // Offered under the field while it is being typed in. Any other text can still be typed.
   listAll?: boolean // Every suggestion is shown when the field is entered, until something is typed.
+  placeholder?: string
 }
 
 // A text field that keeps what is being typed until it is left, so a field can be empty for a moment while it is typed in. Escape
 // puts back what was there when it was entered, and Enter leaves it. A description has lines, so it is left with Ctrl+Enter.
-function Field({ label, value, onChange, onCommit, multiline = false, suggestions, listAll = false }: FieldProps) {
+function Field({ label, value, onChange, onCommit, multiline = false, bare = false, suggestions, listAll = false, placeholder }: FieldProps) {
   const [draft, setDraft] = useState(value)
   const [open, setOpen] = useState(false)
   const focused = useRef(false)
   const entered = useRef(value)
+  const cancelled = useRef(false)
 
   // A change from elsewhere, such as Undo, shows at once, unless the field is being typed in.
   useEffect(() => {
@@ -59,6 +64,7 @@ function Field({ label, value, onChange, onCommit, multiline = false, suggestion
   const leave = (e: React.KeyboardEvent<HTMLElement>) => {
     if (e.key === 'Escape') {
       e.stopPropagation()
+      cancelled.current = true
       setDraft(entered.current)
       onChange?.(entered.current)
       e.currentTarget.blur()
@@ -68,16 +74,19 @@ function Field({ label, value, onChange, onCommit, multiline = false, suggestion
     }
   }
   const shared = {
+    'aria-label': bare ? label : undefined,
+    placeholder,
     value: draft,
     onFocus: () => {
       focused.current = true
+      cancelled.current = false
       setOpen(true)
       entered.current = value
     },
     onBlur: () => {
       focused.current = false
       setOpen(false)
-      onCommit?.(draft)
+      if (!cancelled.current) onCommit?.(draft)
       setDraft(value)
     },
     onKeyDown: leave,
@@ -93,7 +102,7 @@ function Field({ label, value, onChange, onCommit, multiline = false, suggestion
 
   return (
     <label>
-      {label}
+      {!bare && label}
       {multiline ? <textarea {...shared} rows={3} onChange={(e) => type(e.target.value)} /> : <input {...shared} onChange={(e) => type(e.target.value)} />}
       {offered.length > 0 && (
         <div className="field-suggestions" onMouseDown={(e) => e.preventDefault()}>
@@ -119,12 +128,7 @@ function Usages({ elementId, diagramId, onShowElement, onOpenTask }: UseProps & 
   const diagrams = diagramsWith(model, elementId)
   const tasks = tasksWith(model, elementId)
   return (
-    <details className="panel-usages" open>
-      <summary className="section-label">
-        Usages
-        <ChevronRightIcon size={12} />
-      </summary>
-      {diagrams.length + tasks.length === 0 && <p className="panel-note">Not used</p>}
+    <Section id="usages" title="Usages" summary={diagrams.length + tasks.length === 0 ? 'None' : String(diagrams.length + tasks.length)} empty={diagrams.length + tasks.length === 0}>
       {diagrams.map((d) => (
         <button key={d.id} className="panel-link" aria-current={d.id === diagramId || undefined} onClick={() => onShowElement(elementId, d.id)}>
           {d.name}
@@ -137,7 +141,8 @@ function Usages({ elementId, diagramId, onShowElement, onOpenTask }: UseProps & 
           <span className="panel-link-detail">Task</span>
         </button>
       ))}
-    </details>
+      {diagrams.length + tasks.length === 0 && <p className="panel-note">Not used</p>}
+    </Section>
   )
 }
 
@@ -147,23 +152,26 @@ function NoteSection({ id }: { id: string }) {
   const el = elements[id]
   if (el?.type !== 'note') return null
   return (
-    <>
-      <div className="section-label">Note</div>
+    <div className="inspector">
+      <Kind>Note</Kind>
       <Field label="Text" value={el.properties.text} multiline onCommit={(text) => setNoteText(id, text)} />
-      <label>
-        Style
-        <select value={el.properties.style} onChange={(e) => setNoteStyle(id, e.target.value as NoteStyle)}>
+      <Row label="Style">
+        <select aria-label="Style" value={el.properties.style} onChange={(e) => setNoteStyle(id, e.target.value as NoteStyle)}>
           {NOTE_STYLES.map((s) => <option key={s} value={s}>{s === 'note' ? 'Note' : 'Text'}</option>)}
         </select>
-      </label>
-    </>
+      </Row>
+    </div>
   )
 }
 
 // What a part does when it is used: go to a screen, open or close a modal, show or hide a part, or what happens in words. A target is a part on
 // any wireframe, and a screen can be gone to from another wireframe.
+const sentence = (word: string) => word[0].toUpperCase() + word.slice(1)
+
 function Events({ id, events, onShowElement }: { id: string; events: WireEvent[]; onShowElement: UseProps['onShowElement'] }) {
   const { elements, diagrams } = useModel()
+  // The event being edited. Others show as one line each, so many events do not make the panel long.
+  const [editing, setEditing] = useState<number | null>(null)
   const targets = (action: string) =>
     Object.values(diagrams).flatMap((d) =>
       d.nodes
@@ -172,39 +180,71 @@ function Events({ id, events, onShowElement }: { id: string; events: WireEvent[]
         .map((e) => ({ id: e.id, label: `${d.name}: ${e.type === 'wire' ? e.properties.text || WIRE[e.properties.kind].label : ''}` })),
     )
   const set = (i: number, next: WireEvent) => setPart(id, { events: events.map((e, j) => (j === i ? next : e)) })
+  const nameOf = (target: string) => {
+    const t = elements[target]
+    return t?.type === 'wire' ? t.properties.text || WIRE[t.properties.kind].label : 'Missing'
+  }
+  const line = (event: WireEvent) => `${sentence(event.on)} → ${sentence(event.do)}`
+  const add = () => {
+    openSection('wire-events')
+    setEditing(events.length)
+    setPart(id, { events: [...events, { on: 'click', do: 'navigate' }] })
+  }
   return (
-    <>
-      <div className="section-label">Events</div>
-      {events.map((event, i) => (
-        <div key={i} className="panel-event">
-          <select aria-label="Event" value={event.on} onChange={(e) => set(i, { ...event, on: e.target.value as WireEvent['on'] })}>
-            {WIRE_EVENTS.map((on) => <option key={on} value={on}>{on[0].toUpperCase() + on.slice(1)}</option>)}
-          </select>
-          <select
-            aria-label="Action"
-            value={event.do}
-            onChange={(e) => set(i, { on: event.on, do: e.target.value as WireEvent['do'], ...(e.target.value === 'note' ? { note: event.note } : {}) })}
-          >
-            {WIRE_ACTIONS.map((a) => <option key={a} value={a}>{a[0].toUpperCase() + a.slice(1)}</option>)}
-          </select>
-          {TARGET_ACTIONS.includes(event.do) && (
-            <select aria-label="Target" value={event.target ?? ''} onChange={(e) => set(i, { ...event, target: e.target.value || undefined })}>
-              <option value="">None</option>
-              {event.target && !elements[event.target] && <option value={event.target}>Missing</option>}
-              {targets(event.do).map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-            </select>
-          )}
-          {event.do === 'note' && <Field label="Note" value={event.note ?? ''} onCommit={(note) => set(i, { ...event, note: note || undefined })} />}
-          {event.do === 'navigate' && event.target && elements[event.target] && (
-            <button className="button" onClick={() => onShowElement(event.target!, Object.values(diagrams).find((d) => d.nodes.some((n) => n.elementId === event.target))!.id)}>Go to</button>
-          )}
-          <button className="button" onClick={() => setPart(id, { events: events.length > 1 ? events.filter((_, j) => j !== i) : undefined })}>Remove</button>
-        </div>
-      ))}
-      <button className="button" onClick={() => setPart(id, { events: [...events, { on: 'click', do: 'navigate' }] })}>Add event</button>
-    </>
+    <Section
+      id="wire-events"
+      title="Events"
+      summary={events.length === 0 ? 'None' : events.length === 1 ? line(events[0]) : `${events.length} events`}
+      empty={events.length === 0}
+      action={{ label: 'Add event', icon: <PlusIcon size={16} />, onClick: add }}
+      defaultOpen={events.length > 0}
+    >
+      {events.map((event, i) => {
+        const open = editing === i
+        const target = TARGET_ACTIONS.includes(event.do) ? (event.target ? nameOf(event.target) : 'No target') : event.do === 'note' ? event.note : undefined
+        return (
+          <div key={i} className={`inspector-event${open ? ' open' : ''}`}>
+            <button type="button" className="inspector-event-head" aria-expanded={open} onClick={() => setEditing(open ? null : i)}>
+              <span className="inspector-event-line">{line(event)}</span>
+              {target && <span className="inspector-event-target" data-tip={target} data-tip-clipped>{target}</span>}
+            </button>
+            <button type="button" className="icon-button inspector-event-remove" aria-label="Remove event" onClick={() => setPart(id, { events: events.length > 1 ? events.filter((_, j) => j !== i) : undefined })}>
+              <CloseIcon size={12} />
+            </button>
+            {open && (
+              <div className="inspector-event-edit">
+                <select aria-label="Event" value={event.on} onChange={(e) => set(i, { ...event, on: e.target.value as WireEvent['on'] })}>
+                  {WIRE_EVENTS.map((on) => <option key={on} value={on}>{sentence(on)}</option>)}
+                </select>
+                <select
+                  aria-label="Action"
+                  value={event.do}
+                  onChange={(e) => set(i, { on: event.on, do: e.target.value as WireEvent['do'], ...(e.target.value === 'note' ? { note: event.note } : {}) })}
+                >
+                  {WIRE_ACTIONS.map((a) => <option key={a} value={a}>{sentence(a)}</option>)}
+                </select>
+                {TARGET_ACTIONS.includes(event.do) && (
+                  <select aria-label="Target" value={event.target ?? ''} onChange={(e) => set(i, { ...event, target: e.target.value || undefined })}>
+                    <option value="">None</option>
+                    {event.target && !elements[event.target] && <option value={event.target}>Missing</option>}
+                    {targets(event.do).map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                  </select>
+                )}
+                {event.do === 'note' && <Field bare label="Note" value={event.note ?? ''} onCommit={(note) => set(i, { ...event, note: note || undefined })} />}
+                {event.do === 'navigate' && event.target && elements[event.target] && (
+                  <button className="button" onClick={() => onShowElement(event.target!, Object.values(diagrams).find((d) => d.nodes.some((n) => n.elementId === event.target))!.id)}>Go to</button>
+                )}
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </Section>
   )
 }
+
+// The kinds of part whose text is a few lines, as in a paragraph. For every other kind it is one line.
+const PARAGRAPHS: WireKind[] = ['text', 'alert']
 
 // A part of a wireframe is only on its diagram too. What it has depends on its kind, and changing the kind keeps what the new kind also has.
 function PartSection({ id, diagramId, onShowElement }: { id: string; diagramId: string; onShowElement: UseProps['onShowElement'] }) {
@@ -235,71 +275,108 @@ function PartSection({ id, diagramId, onShowElement }: { id: string; diagramId: 
       layout: keep('layout') ? p.layout : undefined,
     })
   }
+  const screen = p.kind === 'screen'
+  const size = { width: box?.width ?? WIRE[p.kind].width, height: box?.height ?? WIRE[p.kind].height }
+  // The device is the one the size is, so what is shown always agrees with the box, even in a project saved with a name that no longer fits it.
+  const device = deviceOf(size.width, size.height)
+  // Typing a size is the same as dragging the edge of the box, so the device follows it.
+  const resize = (next: Partial<typeof size>) => box && resizeNode(diagramId, id, { x: box.x, y: box.y, ...size, ...next }, true)
+  const column = layout?.direction !== 'row'
+  const aligns = [
+    { value: 'start' as const, label: column ? 'Align left' : 'Align top', icon: <AlignStartIcon /> },
+    { value: 'center' as const, label: column ? 'Align centre' : 'Align middle', icon: <AlignCenterIcon /> },
+    { value: 'end' as const, label: column ? 'Align right' : 'Align bottom', icon: <AlignEndIcon /> },
+    { value: 'stretch' as const, label: 'Stretch', icon: <AlignStretchIcon /> },
+  ]
+  const modes = [
+    { value: 'free' as const, label: 'Free', icon: <FreeLayoutIcon size={20} /> },
+    { value: 'row' as const, label: 'Row', icon: <RowLayoutIcon size={20} /> },
+    { value: 'column' as const, label: 'Column', icon: <ColumnLayoutIcon size={20} /> },
+  ]
+  const refs = Object.values(elements).filter((e) => !isOwned(e)).map((e) => ({ id: e.id, label: `${e.name} · ${KIND_NAME(e.type)}` }))
+  const refLabel = p.ref ? refs.find((r) => r.id === p.ref)?.label ?? 'Missing' : ''
   return (
-    <>
-      <div className="section-label">Part</div>
-      <Field
-        label="Type"
-        value={WIRE[p.kind].label}
-        suggestions={WIRE_KINDS.map((k) => WIRE[k].label)}
-        listAll
-        onCommit={(text) => {
-          // Only a kind that exists is taken. Anything else puts the old one back.
-          const kind = WIRE_KINDS.find((k) => k === text.trim().toLowerCase() || WIRE[k].label.toLowerCase() === text.trim().toLowerCase())
-          if (kind && kind !== p.kind) turnInto(kind)
-        }}
-      />
-      {has('text') && <Field label="Text" value={p.text} multiline onCommit={(text) => setPart(id, { text })} />}
+    <div className="inspector">
+      <Identity picture={<Preview name={WIRE[p.kind].label} />}>
+        <Field
+          bare
+          label="Type"
+          value={WIRE[p.kind].label}
+          suggestions={WIRE_KINDS.map((k) => WIRE[k].label)}
+          listAll
+          onCommit={(text) => {
+            // Only a kind that exists is taken. Anything else puts the old one back.
+            const kind = WIRE_KINDS.find((k) => k === text.trim().toLowerCase() || WIRE[k].label.toLowerCase() === text.trim().toLowerCase())
+            if (kind && kind !== p.kind) turnInto(kind)
+          }}
+        />
+        {has('text') && !PARAGRAPHS.includes(p.kind) && <Field bare label={screen ? 'Name' : 'Text'} placeholder={screen ? 'Name' : 'Text'} value={p.text} onCommit={(text) => setPart(id, { text })} />}
+      </Identity>
+      {has('text') && PARAGRAPHS.includes(p.kind) && <Field label="Text" value={p.text} multiline onCommit={(text) => setPart(id, { text })} />}
       {has('items') && <Field label="Items" value={(p.items ?? []).join('\n')} multiline onCommit={(text) => setPart(id, { items: text.split('\n').map((s) => s.trim()).filter(Boolean) })} />}
-      {has('device') && (
-        <label>
-          Device
-          <select value={p.device ?? 'desktop'} onChange={(e) => setDevice(diagramId, id, e.target.value as typeof DEVICE_NAMES[number])}>
-            {DEVICE_NAMES.map((d) => <option key={d} value={d}>{DEVICE_LABELS[d]}{d === 'custom' ? (p.device === 'custom' && box?.width ? ` · ${box.width} × ${box.height}` : '') : ` · ${DEVICES[d].width} × ${DEVICES[d].height}`}</option>)}
-          </select>
-        </label>
+      {has('validation') && <Row label="Validation"><Field bare label="Validation" value={p.validation ?? ''} onCommit={(validation) => setPart(id, { validation: validation || undefined })} /></Row>}
+      {(has('required') || has('checked') || has('disabled')) && (
+        <div className="inspector-checks">
+          {has('required') && check('Required', 'required')}
+          {has('checked') && check('Checked', 'checked')}
+          {has('disabled') && check('Disabled', 'disabled')}
+        </div>
       )}
-      {has('required') && check('Required', 'required')}
-      {has('checked') && check('Checked', 'checked')}
-      {has('disabled') && check('Disabled', 'disabled')}
-      {has('validation') && <Field label="Validation" value={p.validation ?? ''} onCommit={(validation) => setPart(id, { validation: validation || undefined })} />}
+      {has('device') && (
+        <Section id="wire-size" title="Size" summary={`${size.width} × ${size.height}`}>
+          <select aria-label="Device" value={device} onChange={(e) => setDevice(diagramId, id, e.target.value as typeof DEVICE_NAMES[number])}>
+            {DEVICE_NAMES.map((d) => <option key={d} value={d}>{DEVICE_LABELS[d]}{d === 'custom' ? '' : ` · ${DEVICES[d].width} × ${DEVICES[d].height}`}</option>)}
+          </select>
+          <div className="inspector-pair">
+            <NumberField label="Width" prefix="W" value={size.width} min={20} onCommit={(width) => resize({ width })} />
+            <NumberField label="Height" prefix="H" value={size.height} min={20} onCommit={(height) => resize({ height })} />
+          </div>
+        </Section>
+      )}
       {has('layout') && (
-        <>
-          <label>
-            Layout
-            <select value={layout?.direction ?? ''} onChange={(e) => setPart(id, { layout: e.target.value ? { ...layout, direction: e.target.value as 'column' | 'row' } : undefined })}>
-              <option value="">None</option>
-              {LAYOUT_DIRECTIONS.map((d) => <option key={d} value={d}>{d[0].toUpperCase() + d.slice(1)}</option>)}
-            </select>
-          </label>
+        <Section id="wire-layout" title="Layout" summary={layout ? `${column ? 'Column' : 'Row'}` : 'Free'}>
+          <ChoiceGroup label="Layout" value={layout ? layout.direction : 'free'} options={modes} onChange={(mode) => setPart(id, { layout: mode === 'free' ? undefined : { ...layout, direction: mode } })} />
           {layout && (
             <>
-              <label>
-                Align
-                <select value={layout.align ?? 'start'} onChange={(e) => setPart(id, { layout: { ...layout, align: e.target.value as typeof LAYOUT_ALIGNS[number] } })}>
-                  {LAYOUT_ALIGNS.map((a) => <option key={a} value={a}>{a[0].toUpperCase() + a.slice(1)}</option>)}
-                </select>
-              </label>
-              <Field label="Gap" value={String(layout.gap ?? 20)} onCommit={(t) => Number.isFinite(Number(t)) && setPart(id, { layout: { ...layout, gap: Math.max(0, Number(t)) } })} />
-              <Field label="Padding" value={String(layout.padding ?? 20)} onCommit={(t) => Number.isFinite(Number(t)) && setPart(id, { layout: { ...layout, padding: Math.max(0, Number(t)) } })} />
+              <Row label="Align">
+                <IconGroup label="Align" turned={!column} value={layout.align ?? 'start'} options={aligns} onChange={(align) => setPart(id, { layout: { ...layout, align } })} />
+              </Row>
+              <div className="inspector-pair">
+                <Labelled label="Gap"><NumberField label="Gap" prefix={<GapIcon size={12} />} value={layout.gap ?? 20} onCommit={(gap) => setPart(id, { layout: { ...layout, gap } })} /></Labelled>
+                <Labelled label="Padding"><NumberField label="Padding" prefix={<PaddingIcon size={12} />} value={layout.padding ?? 20} onCommit={(padding) => setPart(id, { layout: { ...layout, padding } })} /></Labelled>
+              </div>
             </>
           )}
-        </>
+          {WIRE[p.kind].container && !screen && check('Fixed size', 'fixed')}
+        </Section>
       )}
-      <label>
-        Model element
-        <select value={p.ref ?? ''} onChange={(e) => setPart(id, { ref: e.target.value || undefined })}>
-          <option value="">None</option>
-          {p.ref && !elements[p.ref] && <option value={p.ref}>Missing</option>}
-          {Object.values(elements).filter((e) => !isOwned(e)).map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-        </select>
-      </label>
-      <Field label="Note" value={p.note ?? ''} multiline onCommit={(note) => setPart(id, { note: note || undefined })} />
+      <Section id="wire-model" title="Model element" summary={refLabel || 'None'} empty={!refLabel} defaultOpen={!!p.ref}>
+        <Field
+          bare
+          label="Model element"
+          placeholder="Search model elements"
+          value={refLabel}
+          suggestions={refs.map((r) => r.label)}
+          listAll
+          onCommit={(text) => {
+            // Only an element that exists is taken, and empty text takes the link away.
+            if (text.trim() === '') setPart(id, { ref: undefined })
+            else {
+              const found = refs.find((r) => r.label.toLowerCase() === text.trim().toLowerCase())
+              if (found) setPart(id, { ref: found.id })
+            }
+          }}
+        />
+      </Section>
       <Events id={id} events={p.events ?? []} onShowElement={onShowElement} />
-      {check('Locked', 'locked')}
-      {WIRE[p.kind].container && check('Fixed size', 'fixed')}
-      {check('Hidden', 'hidden')}
-    </>
+      <Section id="wire-note" title="Note" summary={p.note ? p.note.split('\n')[0] : 'None'} empty={!p.note} defaultOpen={!!p.note}>
+        <Field bare label="Note" placeholder="Add a note" value={p.note ?? ''} multiline onCommit={(note) => setPart(id, { note: note || undefined })} />
+      </Section>
+      <div className="inspector-checks">
+        {check('Locked', 'locked')}
+        {check('Hidden', 'hidden')}
+      </div>
+    </div>
   )
 }
 
@@ -310,16 +387,18 @@ function ElementSection({ id, ...use }: UseProps & { id: string }) {
   if (el.type === 'note') return <NoteSection id={id} />
   if (el.type === 'wire') return <PartSection id={id} diagramId={use.diagramId} onShowElement={use.onShowElement} />
   return (
-    <>
-      <div className="section-label">{KIND_NAME(el.type)}</div>
-      <Field label="Name" value={el.name} onChange={(name) => name.trim() && updateElement(id, { name }, true)} />
-      <Field label="Description" value={el.description} multiline onChange={(description) => updateElement(id, { description }, true)} />
+    <div className="inspector">
+      <Kind>{KIND_NAME(el.type)}</Kind>
+      <Row label="Name"><Field bare label="Name" value={el.name} onChange={(name) => name.trim() && updateElement(id, { name }, true)} /></Row>
       {el.type === 'class' && (
-        <Field label="Stereotype" value={el.properties.stereotype ?? ''} suggestions={STEREOTYPES} onCommit={(text) => setStereotype(id, text)} />
+        <Row label="Stereotype"><Field bare label="Stereotype" value={el.properties.stereotype ?? ''} suggestions={STEREOTYPES} onCommit={(text) => setStereotype(id, text)} /></Row>
       )}
-      {'technology' in el.properties && <Field label="Technology" value={el.properties.technology} onChange={(text) => setTechnology(id, text)} />}
+      {'technology' in el.properties && <Row label="Technology"><Field bare label="Technology" value={el.properties.technology} onChange={(text) => setTechnology(id, text)} /></Row>}
+      <Section id="description" title="Description" summary={el.description ? el.description.split('\n')[0] : 'None'} empty={!el.description}>
+        <Field bare label="Description" placeholder="Add a description" value={el.description} multiline onChange={(description) => updateElement(id, { description }, true)} />
+      </Section>
       <Usages elementId={id} {...use} />
-    </>
+    </div>
   )
 }
 
@@ -338,43 +417,52 @@ function RelationshipSection({ id, diagramId }: { id: string; diagramId: string 
   const look = lineOf(drawn)
   const same = relationship.from === relationship.to
   const kinds = allowedRelationshipTypes(from.type, to.type, same)
-  const text = (key: keyof RelationshipText, label: string) => <Field label={label} value={relationship[key] ?? ''} onChange={(value) => updateRelationship(id, { [key]: value })} />
+  // The visible name is short because the section says which end it is, and the name for assistive technology says all of it.
+  const text = (key: keyof RelationshipText, label: string, shown: string) => (
+    <Row label={shown}><Field bare label={label} value={relationship[key] ?? ''} onChange={(value) => updateRelationship(id, { [key]: value })} /></Row>
+  )
 
   return (
-    <>
-      <div className="section-label">{KIND_LABELS[relationship.type]}</div>
-      <label>
-        Kind
-        <select value={relationship.type} disabled={kinds.length < 2} onChange={(e) => setRelationshipType(id, e.target.value as typeof relationship.type)}>
+    <div className="inspector">
+      <Kind>{KIND_LABELS[relationship.type]}</Kind>
+      <Row label="Kind">
+        <select aria-label="Kind" value={relationship.type} disabled={kinds.length < 2} onChange={(e) => setRelationshipType(id, e.target.value as typeof relationship.type)}>
           {kinds.map((kind) => <option key={kind} value={kind}>{KIND_LABELS[kind]}</option>)}
         </select>
-      </label>
-      <p className="panel-ends">
-        {from.name} → {to.name}
-      </p>
-      <button className="button" disabled={!canReverse(id)} onClick={() => reverseRelationship(id)}>Reverse direction</button>
-      {text('label', 'Label')}
-      {text('fromRole', 'Start role')}
-      {text('fromMultiplicity', 'Start multiplicity')}
-      {text('toRole', 'End role')}
-      {text('toMultiplicity', 'End multiplicity')}
-      <div className="section-label">Line</div>
-      <label className="panel-check">
-        <input type="checkbox" checked={look.dashed} onChange={(e) => updateLine(diagramId, id, { dashed: e.target.checked })} />
-        Dashed
-      </label>
-      {!same && (
-        <label className="panel-check">
-          <input type="checkbox" checked={look.elbow} onChange={(e) => updateLine(diagramId, id, { elbow: e.target.checked })} />
-          Right angles
-        </label>
-      )}
-      <Field
-        label="Width"
-        value={String(look.width)}
-        onCommit={(value) => Number(value) >= 0.5 && updateLine(diagramId, id, { width: Number(value) })}
-      />
-    </>
+      </Row>
+      <div className="inspector-ends">
+        <p className="panel-ends">
+          {from.name} → {to.name}
+        </p>
+        <button type="button" className="button" disabled={!canReverse(id)} onClick={() => reverseRelationship(id)}>Reverse direction</button>
+      </div>
+      {text('label', 'Label', 'Label')}
+      <Section id="line-start" title="Start" summary={[from.name, relationship.fromRole, relationship.fromMultiplicity].filter(Boolean).join(' · ')}>
+        {text('fromRole', 'Start role', 'Role')}
+        {text('fromMultiplicity', 'Start multiplicity', 'Multiplicity')}
+      </Section>
+      <Section id="line-end" title="End" summary={[to.name, relationship.toRole, relationship.toMultiplicity].filter(Boolean).join(' · ')}>
+        {text('toRole', 'End role', 'Role')}
+        {text('toMultiplicity', 'End multiplicity', 'Multiplicity')}
+      </Section>
+      <Section id="line-look" title="Line">
+        <div className="inspector-checks">
+          <label className="panel-check">
+            <input type="checkbox" checked={look.dashed} onChange={(e) => updateLine(diagramId, id, { dashed: e.target.checked })} />
+            Dashed
+          </label>
+          {!same && (
+            <label className="panel-check">
+              <input type="checkbox" checked={look.elbow} onChange={(e) => updateLine(diagramId, id, { elbow: e.target.checked })} />
+              Right angles
+            </label>
+          )}
+        </div>
+        <Row label="Width">
+          <Field bare label="Width" value={String(look.width)} onCommit={(value) => Number(value) >= 0.5 && updateLine(diagramId, id, { width: Number(value) })} />
+        </Row>
+      </Section>
+    </div>
   )
 }
 
@@ -389,11 +477,11 @@ function FragmentSection({ id, diagramId }: { id: string; diagramId: string }) {
   const fragment = diagrams[diagramId]?.fragments?.find((f) => f.id === id)
   if (!fragment) return null
   return (
-    <>
-      <div className="section-label">{fragment.kind[0].toUpperCase() + fragment.kind.slice(1)} fragment</div>
-      <Field label="Condition" value={fragment.condition} onChange={(condition) => updateFragment(diagramId, id, { condition }, true)} />
-      {fragment.kind === 'alt' && <Field label="Else condition" value={fragment.elseCondition ?? ''} onChange={(elseCondition) => updateFragment(diagramId, id, { elseCondition }, true)} />}
-    </>
+    <div className="inspector">
+      <Kind>{fragment.kind[0].toUpperCase() + fragment.kind.slice(1)} fragment</Kind>
+      <Row label="Condition"><Field bare label="Condition" value={fragment.condition} onChange={(condition) => updateFragment(diagramId, id, { condition }, true)} /></Row>
+      {fragment.kind === 'alt' && <Row label="Else"><Field bare label="Else condition" value={fragment.elseCondition ?? ''} onChange={(elseCondition) => updateFragment(diagramId, id, { elseCondition }, true)} /></Row>}
+    </div>
   )
 }
 
@@ -420,28 +508,26 @@ function MessageSection({ id, diagramId }: { id: string; diagramId: string }) {
   }
 
   return (
-    <>
-      <div className="section-label">Message</div>
-      <Field label="Text" value={labelOf(message, operations)} onCommit={saveText} />
-      <label>
-        Kind
-        <select value={message.kind} onChange={(e) => setMessageKind(diagramId, id, e.target.value as typeof message.kind)}>
+    <div className="inspector">
+      <Kind>Message</Kind>
+      <Row label="Text"><Field bare label="Text" value={labelOf(message, operations)} onCommit={saveText} /></Row>
+      <Row label="Kind">
+        <select aria-label="Kind" value={message.kind} onChange={(e) => setMessageKind(diagramId, id, e.target.value as typeof message.kind)}>
           {MESSAGE_KINDS.map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
         </select>
-      </label>
+      </Row>
       {message.kind !== 'return' && receiver?.type === 'class' && (
-        <label>
-          Operation
-          <select value={message.operationId ?? ''} onChange={(e) => setMessageOperation(diagramId, id, e.target.value)}>
+        <Row label="Operation">
+          <select aria-label="Operation" value={message.operationId ?? ''} onChange={(e) => setMessageOperation(diagramId, id, e.target.value)}>
             {!message.operationId && <option value="" disabled>Choose</option>}
             {operations.map((o) => <option key={o.id} value={o.id}>{formatOperation({ ...o, visibility: undefined })}</option>)}
           </select>
-        </label>
+        </Row>
       )}
       <p className="panel-ends">
         {name(message.from)} → {name(message.to)}
       </p>
-    </>
+    </div>
   )
 }
 
@@ -457,20 +543,22 @@ function DiagramSection({ diagramId }: { diagramId: string }) {
   const diagram = model.diagrams[diagramId]
   if (!diagram) return null
   return (
-    <>
-      <div className="section-label">Diagram</div>
-      <div className="panel-stats">
-        <div className="panel-title">
-          <p className="panel-ends">{diagram.name}</p>
-          <span className="panel-link-detail">{DIAGRAM_KINDS[diagram.type].label}</span>
+    <div className="inspector">
+      <Section id="about-diagram" title="Diagram">
+        <div className="panel-stats">
+          <div className="panel-title">
+            <p className="panel-ends">{diagram.name}</p>
+            <span className="panel-link-detail">{DIAGRAM_KINDS[diagram.type].label}</span>
+          </div>
+          {diagramLines(source, diagramId).map((line) => <StatLine key={line} text={line} />)}
         </div>
-        {diagramLines(source, diagramId).map((line) => <StatLine key={line} text={line} />)}
-      </div>
-      <div className="section-label">Project</div>
-      <div className="panel-stats">
-        {projectLines(source).map((line) => <StatLine key={line} text={line} />)}
-      </div>
-    </>
+      </Section>
+      <Section id="about-project" title="Project">
+        <div className="panel-stats">
+          {projectLines(source).map((line) => <StatLine key={line} text={line} />)}
+        </div>
+      </Section>
+    </div>
   )
 }
 
@@ -502,7 +590,7 @@ export default function PropertiesPanel({ diagramId, onShowElement, onOpenTask }
       ) : one.kind === 'message' ? (
         <MessageSection key={one.id} id={one.id} diagramId={diagramId} />
       ) : (
-        <div className="section-label">Activation bar</div>
+        <div className="inspector"><Kind>Activation bar</Kind></div>
       )}
     </div>,
     hosts.properties,

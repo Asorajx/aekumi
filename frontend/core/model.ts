@@ -159,12 +159,15 @@ export function redo() {
 
 // Every place and size is on the grid, whatever made it: a drag, a paste, a new box or an arrangement.
 // The size of an actor is a whole number and not on the grid, so it keeps its shape: its own size, 54 by 64, is not on the grid either.
-const nodeOp = (diagramId: string, node: DiagramNode): Op => {
-  const sized = model.elements[node.elementId]?.type === 'actor' ? Math.round : onGrid
+// A size that a box already has is kept as it is, so a size that was typed stays when the box is moved. "exact" keeps a new size as it is too.
+const nodeOp = (diagramId: string, node: DiagramNode, exact = false): Op => {
+  const grid = model.elements[node.elementId]?.type === 'actor' ? Math.round : onGrid
+  const was = model.diagrams[diagramId]?.nodes.find((n) => n.elementId === node.elementId)
+  const sized = (size: number, before?: number) => (exact ? Math.round(size) : size === before ? size : grid(size))
   return {
     t: 'node',
     diagramId,
-    node: { ...node, x: onGrid(node.x), y: onGrid(node.y), ...(node.width === undefined ? {} : { width: sized(node.width) }), ...(node.height === undefined ? {} : { height: sized(node.height) }) },
+    node: { ...node, x: onGrid(node.x), y: onGrid(node.y), ...(node.width === undefined ? {} : { width: sized(node.width, was?.width) }), ...(node.height === undefined ? {} : { height: sized(node.height, was?.height) }) },
   }
 }
 
@@ -889,7 +892,7 @@ export function placeEnds(diagramId: string, ends: Record<string, LineLook>) {
 }
 
 // A box was resized by hand. Dragging a top or left edge moves the box too, so the position is saved with the size.
-export function resizeNode(diagramId: string, elementId: string, box: { x: number; y: number; width: number; height: number }) {
+export function resizeNode(diagramId: string, elementId: string, box: { x: number; y: number; width: number; height: number }, exact = false) {
   const before = model.diagrams[diagramId].nodes.find((n) => n.elementId === elementId)
   if (!before) return
   if (before.x === box.x && before.y === box.y && before.width === box.width && before.height === box.height) return
@@ -899,7 +902,7 @@ export function resizeNode(diagramId: string, elementId: string, box: { x: numbe
   const screen = model.elements[elementId]
   const device = screen?.type === 'wire' && screen.properties.kind === 'screen' ? deviceOf(box.width, box.height) : undefined
   const changed = screen?.type === 'wire' && device && device !== (screen.properties.device ?? 'desktop') ? [screen, { ...screen, properties: { ...screen.properties, device } } as Element] : undefined
-  run([nodeOp(diagramId, { ...before, ...box }), ...grown.forward, ...(changed ? [{ t: 'element' as const, element: changed[1] }] : [])], [...(changed ? [{ t: 'element' as const, element: changed[0] }] : []), ...grown.inverse, nodeOp(diagramId, before)])
+  run([nodeOp(diagramId, { ...before, ...box }, exact), ...grown.forward, ...(changed ? [{ t: 'element' as const, element: changed[1] }] : [])], [...(changed ? [{ t: 'element' as const, element: changed[0] }] : []), ...grown.inverse, nodeOp(diagramId, before)])
 }
 
 // Sets or clears the width and height of several boxes. A number sets it, null clears it so the box fits its content again, and

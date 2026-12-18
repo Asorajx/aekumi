@@ -22,7 +22,7 @@ const KINDS: [RegExp, string][] = [
 // The faint fill of the heading of a box, as the boxes of a diagram have.
 const HEAD = { fill: 'currentColor', fillOpacity: 0.12, stroke: 'none' }
 
-function Preview({ name }: { name: string }) {
+export function Preview({ name }: { name: string }) {
   const kind = KINDS.find(([pattern]) => pattern.test(name.toLowerCase()))?.[1] ?? 'box'
   return (
     <svg className="palette-preview" viewBox="0 0 64 40" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

@@ -6,7 +6,7 @@
 // ends, in the colour of the text around them. There are two sizes: 12 inside diagram nodes and 16
 // everywhere else.
 
-type Size = 12 | 16
+type Size = 12 | 16 | 20
 
 const Icon = ({ size = 16, viewBox = '0 0 24 24', children }: { size?: Size; viewBox?: string; children: React.ReactNode }) => (
   <svg className="icon" width={size} height={size} viewBox={viewBox} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -364,5 +364,76 @@ export const SequenceDiagramIcon = ({ size }: Props) => (
   <Icon size={size}>
     <path d="M6 4v17M18 4v17M6 10h12M18 16H6" />
     <path d="M15 8l3 2-3 2M9 14l-3 2 3 2" />
+  </Icon>
+)
+
+
+// The icons of the inspector: how the parts of a part are laid out, lined up and spaced. The lining up icons are drawn for a column and are turned for a row.
+export const FreeLayoutIcon = ({ size }: Props) => (
+  <Icon size={size}>
+    <rect x="3.5" y="4" width="9" height="7" rx="1.5" />
+    <rect x="11.5" y="13" width="9" height="7" rx="1.5" />
+  </Icon>
+)
+
+export const RowLayoutIcon = ({ size }: Props) => (
+  <Icon size={size}>
+    <rect x="3.5" y="6" width="4.5" height="12" rx="1" />
+    <rect x="9.75" y="6" width="4.5" height="12" rx="1" />
+    <rect x="16" y="6" width="4.5" height="12" rx="1" />
+  </Icon>
+)
+
+export const ColumnLayoutIcon = ({ size }: Props) => (
+  <Icon size={size}>
+    <rect x="6" y="3.5" width="12" height="4.5" rx="1" />
+    <rect x="6" y="9.75" width="12" height="4.5" rx="1" />
+    <rect x="6" y="16" width="12" height="4.5" rx="1" />
+  </Icon>
+)
+
+export const AlignStartIcon = ({ size }: Props) => (
+  <Icon size={size}>
+    <path d="M4 3.5v17" />
+    <rect x="8" y="6.5" width="12" height="4" rx="1" />
+    <rect x="8" y="13.5" width="8" height="4" rx="1" />
+  </Icon>
+)
+
+export const AlignCenterIcon = ({ size }: Props) => (
+  <Icon size={size}>
+    <path d="M12 3.5v17" />
+    <rect x="5" y="6.5" width="14" height="4" rx="1" />
+    <rect x="8" y="13.5" width="8" height="4" rx="1" />
+  </Icon>
+)
+
+export const AlignEndIcon = ({ size }: Props) => (
+  <Icon size={size}>
+    <path d="M20 3.5v17" />
+    <rect x="4" y="6.5" width="12" height="4" rx="1" />
+    <rect x="8" y="13.5" width="8" height="4" rx="1" />
+  </Icon>
+)
+
+export const AlignStretchIcon = ({ size }: Props) => (
+  <Icon size={size}>
+    <path d="M4 3.5v17M20 3.5v17" />
+    <rect x="7.5" y="6.5" width="9" height="4" rx="1" />
+    <rect x="7.5" y="13.5" width="9" height="4" rx="1" />
+  </Icon>
+)
+
+export const GapIcon = ({ size }: Props) => (
+  <Icon size={size}>
+    <path d="M4 5v14M20 5v14" />
+    <path d="M9 12h6M11 10l-2 2 2 2M13 10l2 2-2 2" />
+  </Icon>
+)
+
+export const PaddingIcon = ({ size }: Props) => (
+  <Icon size={size}>
+    <rect x="3.5" y="3.5" width="17" height="17" rx="2" />
+    <rect x="8" y="8" width="8" height="8" rx="1" />
   </Icon>
 )

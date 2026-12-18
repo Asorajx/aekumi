@@ -153,6 +153,7 @@ export function variablesFor(environment: EnvironmentId, accent: AccentId, mode:
     '--bg': e.page,
     '--surface': e.surface,
     '--surface-raised': e.raised,
+    '--field': `color-mix(in srgb, ${e.raised} 50%, transparent)`,
     '--board-lane': e.lane,
     '--border': e.border,
     '--border-strong': e.borderStrong,

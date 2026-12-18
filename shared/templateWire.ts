@@ -32,6 +32,7 @@ export type TemplatePart = {
   ref?: string
   note?: string
   locked?: boolean
+  fixed?: boolean
   hidden?: boolean
   x?: number
   y?: number
@@ -70,6 +71,7 @@ export const TemplatePart: z.ZodType<TemplatePart> = z.lazy(() =>
     ref: z.string().max(L.ref).optional(),
     note: text.optional(),
     locked: flag,
+    fixed: flag,
     hidden: flag,
     x: place,
     y: place,
@@ -133,7 +135,7 @@ export function writeWireframe(d: Diagram, elements: Map<string, Element>, keyOf
       ...(has('required') && p.required ? { required: true } : {}), ...(has('disabled') && p.disabled ? { disabled: true } : {}), ...(has('checked') && p.checked ? { checked: true } : {}),
       ...(has('validation') && p.validation ? { validation: p.validation } : {}), ...(has('device') && p.device ? { device: p.device } : {}), ...(has('layout') && p.layout ? { layout: p.layout } : {}),
       ...(events?.length ? { events } : {}), ...(p.ref ? { ref: elements.has(p.ref) ? refer(p.ref) : p.ref } : {}), ...(p.note ? { note: p.note } : {}),
-      ...(p.locked ? { locked: true } : {}), ...(p.hidden ? { hidden: true } : {}),
+      ...(p.locked ? { locked: true } : {}), ...(has('layout') && p.fixed ? { fixed: true } : {}), ...(p.hidden ? { hidden: true } : {}),
       x: box.x - parentBox.x, y: box.y - parentBox.y, ...(box.width === undefined ? {} : { width: box.width }), ...(box.height === undefined ? {} : { height: box.height }),
       ...(children.length ? { parts: children.map(write) } : {}),
     }
@@ -188,7 +190,7 @@ export function propsOf(p: TemplatePart, old?: WireProps): WireProps {
   }
   if (p.text !== undefined) next.text = p.text
   set('items', p.items, p.items?.length === 0)
-  for (const f of ['required', 'disabled', 'checked', 'locked', 'hidden'] as const) set(f, p[f], p[f] === false)
+  for (const f of ['required', 'disabled', 'checked', 'locked', 'fixed', 'hidden'] as const) set(f, p[f], p[f] === false)
   for (const f of ['validation', 'note', 'ref'] as const) set(f, p[f], p[f] === '')
   set('device', p.device, false)
   set('layout', p.layout, false)
@@ -237,10 +239,12 @@ export function planWireframes(
       const r = there ? absOf(there.id) : undefined
       const parentAt = there && there.parentId && nodes.has(there.parentId) ? absOf(there.parentId) : { x: 0, y: 0 }
       const kids = [...kidsOf(index).map(build), ...(there ? ghosts(there.id) : [])]
+      // A part that is there keeps its size, unless it holds parts and may grow: then its size is the least it has, and what is put in it can make it bigger.
+      const grows = !!r && kids.length > 0 && !(p.fixed ?? there?.properties.fixed)
       return {
         kind: p.kind, text: p.text ?? there?.properties.text, items: p.items ?? there?.properties.items, device: p.device ?? there?.properties.device, layout: p.layout ?? there?.properties.layout,
         x: p.x ?? (r ? r.x - parentAt.x : undefined), y: p.y ?? (r ? r.y - parentAt.y : undefined),
-        width: p.width ?? r?.width, height: p.height ?? r?.height, parts: kids,
+        width: p.width ?? (grows ? undefined : r?.width), height: p.height ?? (grows ? undefined : r?.height), ...(grows ? { least: { width: r!.width, height: r!.height } } : {}), parts: kids,
       }
     }
     const trees = [...kidsOf(-1).map(build), ...ghosts(null)]

@@ -3,7 +3,7 @@ import type { Element, Op, Snapshot } from '../../../../shared/schema'
 import { checkModel } from '../../../../shared/modelIntegrity'
 import { reduce } from '../../../../frontend/core/reducer'
 import {
-  addPart, addPattern, arrangeParts, deleteDiagram, getModel, loadModel, moveNodes, orderPart, pasteElements, redo, removeElementsFromDiagram, setDevice, setPart, undo,
+  addPart, addPattern, arrangeParts, deleteDiagram, getModel, loadModel, moveNodes, orderPart, pasteElements, redo, removeElementsFromDiagram, resizeNode, setDevice, setPart, undo,
 } from '../../../../frontend/core/model'
 
 
@@ -329,5 +329,59 @@ describe('applying a layout', () => {
     const writes = write.mock.calls.length
     arrangeParts('w', lone)
     expect(write.mock.calls.length).toBe(writes)
+  })
+})
+
+
+/* =========================
+   A part that holds others grows
+   ========================= */
+
+describe('a part that holds others', () => {
+  it('grows to hold a part that is added near its edge, with its padding, and Undo gives the size back', () => {
+    const { card } = page()
+    const was = { ...node(card) }
+    const button = addPart('w', 'button', { x: was.x + was.width! - 20, y: was.y + was.height! - 10 }, card)
+    const kid = node(button)
+    expect(node(card).width).toBeGreaterThanOrEqual(kid.x + kid.width! + 20 - was.x)
+    expect(node(card).height).toBeGreaterThanOrEqual(kid.y + kid.height! + 20 - was.y)
+    expect([node(card).x, node(card).y]).toEqual([was.x, was.y])
+    undo()
+    expect(node(card)).toMatchObject({ width: was.width, height: was.height })
+  })
+
+  it('grows when a part is moved into it, and when a part in it is made bigger', () => {
+    const { card, button } = page()
+    const was = node(card).height!
+    moveNodes('w', [{ ...node(button), y: node(card).y + was - 30 }])
+    expect(node(card).height!).toBeGreaterThan(was)
+    const next = node(card).height!
+    resizeNode('w', button, { x: node(button).x, y: node(button).y, width: node(button).width!, height: node(button).height! + 100 })
+    expect(node(card).height!).toBeGreaterThan(next)
+  })
+
+  it('keeps its size when it is fixed, and a screen keeps the size of its device', () => {
+    const { screen, card } = page()
+    setPart(card, { fixed: true })
+    const kid = addPart('w', 'button', { x: node(card).x + node(card).width! - 20, y: node(card).y + node(card).height! - 10 }, card)
+    expect(node(card)).toMatchObject({ width: 240, height: 140 })
+    expect(node(kid).x + node(kid).width!).toBeGreaterThan(node(card).x + node(card).width!)
+    setPart(card, { fixed: undefined })
+    addPart('w', 'button', { x: 1300, y: 900 }, screen)
+    expect(node(screen)).toMatchObject({ width: 1280, height: 800 })
+  })
+
+  it('makes the parts it is inside grow too, when they have to', () => {
+    const screen = addPart('w', 'screen', { x: 0, y: 0 })
+    const outer = addPart('w', 'container', { x: 40, y: 40 })
+    const inner = addPart('w', 'card', { x: 60, y: 60 })
+    expect(wire(inner).parentId).toBe(outer)
+    expect(wire(outer).parentId).toBe(screen)
+    const bottom = (id: string) => node(id).y + node(id).height!
+    expect(bottom(outer)).toBeGreaterThanOrEqual(bottom(inner) + 20)
+    addPart('w', 'button', { x: node(inner).x + 20, y: bottom(inner) - 10 }, inner)
+    expect(bottom(outer)).toBeGreaterThanOrEqual(bottom(inner) + 20)
+    undo()
+    expect(bottom(outer)).toBeGreaterThanOrEqual(bottom(inner) + 20)
   })
 })

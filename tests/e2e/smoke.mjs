@@ -3219,9 +3219,10 @@ section('wireframe', [], async () => {
   await eventually(async () => (await page.locator('.guide-line.vertical').count()) > 0, 'a line should show while a part lines up with another')
   await page.mouse.up()
   await eventually(async () => (await page.locator('.guide-line').count()) === 0, 'the lines should go when the drag ends')
-  // Coming from the right, the part reaches the left edge of the button inside the card first, so it may line up with that one.
+  // Coming from the right, the part reaches the middle of the card, or the left edge of the button inside it, before the left edge of the card, so it may line up with any of them.
   const landed = Math.round((await boxOf(2)).x)
-  assert.ok([target.x, (await boxOf(1)).x].some((x) => Math.round(x) === landed), `the part should land exactly in line with the card or the button (at ${landed})`)
+  const middle = target.x + (target.width - mover.width) / 2
+  assert.ok([target.x, middle, (await boxOf(1)).x].some((x) => Math.round(x) === landed), `the part should land exactly in line with the card or the button (at ${landed})`)
 
   // What the parts are inside survives closing the project: the file holds each part's parent.
   await app.close()

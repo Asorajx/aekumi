@@ -58,6 +58,8 @@ export const WireProps = z.object({
   ref: z.string().optional(),
   note: z.string().optional(),
   locked: z.boolean().optional(),
+  // A part that holds others grows to hold what is put in it, unless its size is fixed.
+  fixed: z.boolean().optional(),
   hidden: z.boolean().optional(),
 })
 

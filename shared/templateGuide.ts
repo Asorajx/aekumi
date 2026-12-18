@@ -144,14 +144,14 @@ ${exampleText(EXAMPLE)}
 const wireSection = () => `
 ## Wireframes
 - diagram: "type": "wireframe", "name"*, "id", "parts" [part]. The parts at the top are screens, and the parts of a screen are inside it, in the order they are drawn.
-- part: "kind"*, "key", "id", "text", "items" [text], "required", "disabled", "checked" (true or false), "validation", "device" (desktop, tablet or mobile, on a screen), "layout", "events", "ref", "note", "locked", "hidden", "x", "y", "width", "height", and "parts" [part] for the parts inside it.
+- part: "kind"*, "key", "id", "text", "items" [text], "required", "disabled", "checked" (true or false), "validation", "device" (desktop, tablet or mobile, on a screen), "layout", "events", "ref", "note", "locked", "fixed", "hidden", "x", "y", "width", "height", and "parts" [part] for the parts inside it.
 - Kinds, and what each has besides the fields every part has. A * can have parts inside it:
 ${partKinds()}
 - Put each part inside the part it belongs to: a screen holds cards, forms and bars, and a card holds inputs and buttons. A screen is never inside another part.
 - Leave out "x", "y", "width" and "height", and Aekumi lays the parts out: one under the other inside the part they are in, with a gap and padding, and each part grows to hold what is in it. "layout" {"direction"*: "column" or "row", "gap", "padding", "align": "start", "center", "end" or "stretch", "width" and "height": "fill" or "hug"} says how a part lays out the parts in it. A place is relative to the part it is inside, and is only for a part that must be somewhere particular.
 - "events" [{"on"*: ${WIRE_EVENTS.join(', ')}, "do"*: ${WIRE_ACTIONS.join(', ')}, "target", "note"}]. navigate goes to a screen, open and close need a modal, and show and hide any part. A target is the "key" of a part in the template, on any wireframe, or the "id" of one that is there. Give a "key" to every part that is a target. A key is the same for the whole template, and is not an element's key. "note" says in words what happens.
 - "ref" is the key or the id of an element of the model, such as a class or a screen. It points at the element and does not define it, so never repeat the element. "note" says what a part is for.
-- A part that is there cannot change its kind or move into another part. Parts you leave out are kept.
+- A part that is there cannot change its kind or move into another part. Parts you leave out are kept. A part that is there grows to hold parts you add to it, unless you give it a "width" or "height" or set "fixed" to true.
 
 ## Example
 The id below is only for illustration.

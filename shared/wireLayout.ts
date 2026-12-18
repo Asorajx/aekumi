@@ -23,6 +23,8 @@ export type LayoutIn = {
   y?: number
   width?: number
   height?: number
+  // The size a part that is there has now, when it may grow to hold what is put in it. It never gets smaller than this.
+  least?: { width: number; height: number }
   parts: LayoutIn[]
 }
 export type LayoutOut = { x: number; y: number; width: number; height: number; parts: LayoutOut[] }
@@ -53,7 +55,7 @@ const direction = (p: LayoutIn) => p.layout?.direction ?? (p.kind === 'navbar' |
 // Lays out one part and what is in it, with the width it is given by what holds it when its own width is not given. Places are relative to its parent.
 function place(p: LayoutIn, given: number | undefined): LayoutOut {
   const size = natural(p)
-  const width = p.width !== undefined ? p.width : given !== undefined ? given : size.width
+  const width = p.width !== undefined ? p.width : given !== undefined ? given : (p.least?.width ?? size.width)
   const row = direction(p) === 'row'
   const padding = p.layout?.padding ?? (p.parts.length === 0 ? 0 : row ? LAYOUT_PADDING / 2 : LAYOUT_PADDING)
   const gap = p.layout?.gap ?? LAYOUT_GAP
@@ -96,10 +98,12 @@ function place(p: LayoutIn, given: number | undefined): LayoutOut {
   }
 
   // The size it needs to hold its children, with the padding. A size that is given is kept, and a part grows only when it is not given.
-  const flowed = out.filter((_, i) => !overlay[i])
-  const reach = flowed.length === 0 ? { x: 0, y: 0 } : { x: Math.max(...flowed.map((o) => o.x + o.width)) + padding, y: Math.max(...flowed.map((o) => o.y + o.height)) + padding }
+  // On a part that is there, a part that keeps its place is only held, with no padding added, so nothing is moved or grown for what was already placed.
+  const flowed = out.map((o, i) => ({ o, held: !!p.least && fixed[i] })).filter((_, i) => !overlay[i])
+  const edge = (side: 'x' | 'y', size: 'width' | 'height') => (flowed.length === 0 ? 0 : Math.max(...flowed.map(({ o, held }) => o[side] + o[size] + (held ? 0 : padding))))
+  const reach = { x: edge('x', 'width'), y: edge('y', 'height') }
   const w = p.width !== undefined ? width : p.layout?.width === 'hug' ? up(reach.x) : Math.max(width, up(reach.x))
-  const height = p.height !== undefined ? p.height : p.layout?.height === 'hug' && p.parts.length > 0 ? up(reach.y) : Math.max(size.height, up(reach.y))
+  const height = p.height !== undefined ? p.height : p.layout?.height === 'hug' && p.parts.length > 0 ? up(reach.y) : Math.max(p.least?.height ?? size.height, up(reach.y))
   // A modal is in the middle of the part it is over.
   out.forEach((o, i) => {
     if (!overlay[i]) return

@@ -214,7 +214,7 @@ function PartSection({ id, diagramId, onShowElement }: { id: string; diagramId: 
   const p = el.properties
   const has = (f: Parameters<typeof hasField>[1]) => hasField(p.kind, f)
   const layout = p.layout
-  const check = (label: string, key: 'required' | 'disabled' | 'checked' | 'locked' | 'hidden') => (
+  const check = (label: string, key: 'required' | 'disabled' | 'checked' | 'locked' | 'fixed' | 'hidden') => (
     <label className="panel-check">
       <input type="checkbox" checked={!!p[key]} onChange={(e) => setPart(id, { [key]: e.target.checked || undefined })} />
       {label}
@@ -296,6 +296,7 @@ function PartSection({ id, diagramId, onShowElement }: { id: string; diagramId: 
       <Field label="Note" value={p.note ?? ''} multiline onCommit={(note) => setPart(id, { note: note || undefined })} />
       <Events id={id} events={p.events ?? []} onShowElement={onShowElement} />
       {check('Locked', 'locked')}
+      {WIRE[p.kind].container && check('Fixed size', 'fixed')}
       {check('Hidden', 'hidden')}
     </>
   )

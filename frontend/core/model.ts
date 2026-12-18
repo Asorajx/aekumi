@@ -10,13 +10,13 @@ import { isNote, isOwned, isUseCaseType, USE_CASE_TYPES } from '../../shared/sch
 import { DEVICES, WIRE } from '../../shared/wireKinds'
 import type { Device, WireKind } from '../../shared/wireKinds'
 import { descendants, parentFor } from '../../shared/wireframe'
-import { layoutParts } from '../../shared/wireLayout'
+import { LAYOUT_PADDING, layoutParts } from '../../shared/wireLayout'
 import type { LayoutIn } from '../../shared/wireLayout'
 import { planPattern } from '../../shared/wirePatterns'
 import { formatOperation, parseOperation } from '../modeling/attributeText'
 import { apartFrom, LOOP_FROM, LOOP_TO, sameCross } from '../modeling/loop'
 import { labelOf } from '../modeling/sequence'
-import { onGrid } from '../../shared/grid'
+import { onGrid, STEP } from '../../shared/grid'
 import { moveFragment, newFragment, tidyFragment } from '../../shared/fragments'
 import { matchOperation } from '../../shared/operationMatch'
 import type { Box } from '../../shared/fragments'
@@ -491,7 +491,9 @@ export function addPart(diagramId: string, kind: WireKind, at?: Point, parentId?
   const inside = parentId !== undefined ? parentId : parentFor({ id, x: node.x, y: node.y, width: 0, height: 0 }, containerRects(diagramId), parentsOf())
   const properties: WireProps = { kind, text: meta.text ?? '', ...(meta.items ? { items: [...meta.items] } : {}), ...(kind === 'screen' ? { device: 'desktop' as const } : {}) }
   const element: Element = { id, type: 'wire', name: '', description: '', parentId: kind === 'screen' ? null : inside, properties }
-  run([{ t: 'element', element }, nodeOp(diagramId, { ...node, width: meta.width, height: meta.height })], [{ t: 'elementDelete', id }])
+  const sized = { ...node, width: meta.width, height: meta.height }
+  const grown = growOps(diagramId, [id], [sized], { ...parentsOf(), [id]: element.parentId })
+  run([{ t: 'element', element }, nodeOp(diagramId, sized), ...grown.forward], [...grown.inverse, { t: 'elementDelete', id }])
   return id
 }
 
@@ -509,11 +511,11 @@ export function setPart(id: string, patch: { [K in keyof WireProps]?: WireProps[
 }
 
 // Adds parts that a template makes, each with its parent and its place on the diagram, drawn in the order given. A part's parent comes before it.
-export function addParts(diagramId: string, parts: { element: Element; rect: { x: number; y: number; width: number; height: number } }[]) {
+export function addParts(diagramId: string, parts: { element: Element; rect: { x: number; y: number; width: number; height: number } }[], grown: { forward: Op[]; inverse: Op[] } = { forward: [], inverse: [] }) {
   if (parts.length === 0) return
   run(
-    parts.flatMap((p): Op[] => [{ t: 'element', element: p.element }, nodeOp(diagramId, { elementId: p.element.id, ...p.rect })]),
-    [...parts].reverse().map((p): Op => ({ t: 'elementDelete', id: p.element.id })),
+    [...parts.flatMap((p): Op[] => [{ t: 'element', element: p.element }, nodeOp(diagramId, { elementId: p.element.id, ...p.rect })]), ...grown.forward],
+    [...grown.inverse, ...[...parts].reverse().map((p): Op => ({ t: 'elementDelete', id: p.element.id }))],
   )
 }
 
@@ -546,10 +548,12 @@ export function addPattern(diagramId: string, pattern: string, at?: Point, paren
   if (planned.length === 0) return []
   const ids = planned.map(() => uid())
   const inside = parentId !== undefined ? parentId : parentFor({ id: ids[0], x: start.x, y: start.y, width: 0, height: 0 }, containerRects(diagramId), parentsOf())
-  addParts(diagramId, planned.map((p, i) => ({
+  const made = planned.map((p, i) => ({
     element: { id: ids[i], type: 'wire', name: '', description: '', parentId: p.parent === -1 ? (p.props.kind === 'screen' ? null : inside) : ids[p.parent], properties: p.props } as Element,
     rect: p.rect,
-  })))
+  }))
+  const grown = growOps(diagramId, ids, made.map((m) => ({ elementId: m.element.id, ...m.rect })), { ...parentsOf(), ...Object.fromEntries(made.map((m) => [m.element.id, m.element.parentId])) })
+  addParts(diagramId, made, grown)
   return ids
 }
 
@@ -775,6 +779,35 @@ const containerRects = (diagramId: string, place: (n: DiagramNode) => DiagramNod
     return e?.type === 'wire' && WIRE[e.properties.kind].container ? [{ id: e.id, x: p.x, y: p.y, width: p.width ?? 0, height: p.height ?? 0 }] : []
   })
 
+// The parts that hold others grow to hold the ones that were put in them or moved or resized, to the right and downwards, with the padding they have. They never
+// get smaller. A screen is as big as its device, and a part with a fixed size keeps it, so neither grows. The size of what was started from is in "placed", for
+// those that are not on the diagram yet or are somewhere else than they are now.
+function growOps(diagramId: string, started: string[], placed: DiagramNode[], parents: Record<string, string | null>): { forward: Op[]; inverse: Op[] } {
+  const nodes = model.diagrams[diagramId].nodes
+  const rects = new Map<string, DiagramNode>(nodes.map((n) => [n.elementId, n]))
+  for (const n of placed) rects.set(n.elementId, n)
+  const grown = new Map<string, DiagramNode>()
+  const pending = [...started]
+  for (let id = pending.shift(); id !== undefined; id = pending.shift()) {
+    const child = rects.get(id)
+    const parentId = parents[id]
+    const parent = parentId ? rects.get(parentId) : undefined
+    const holder = parentId ? model.elements[parentId] : undefined
+    if (!child || !parent || holder?.type !== 'wire' || holder.properties.kind === 'screen' || holder.properties.fixed || child.width === undefined || child.height === undefined || parent.width === undefined || parent.height === undefined) continue
+    const padding = holder.properties.layout?.padding ?? (holder.properties.layout?.direction === 'row' ? LAYOUT_PADDING / 2 : LAYOUT_PADDING)
+    const up = (n: number) => Math.ceil(n / STEP) * STEP
+    const width = Math.max(parent.width, up(child.x + child.width + padding - parent.x))
+    const height = Math.max(parent.height, up(child.y + child.height + padding - parent.y))
+    if (width === parent.width && height === parent.height) continue
+    const next = { ...parent, width, height }
+    rects.set(parent.elementId, next)
+    grown.set(parent.elementId, next)
+    pending.push(parent.elementId)
+  }
+  const there = [...grown.keys()].flatMap((id) => nodes.filter((n) => n.elementId === id))
+  return { forward: [...grown.values()].map((n) => nodeOp(diagramId, n)), inverse: there.map((n) => nodeOp(diagramId, n)) }
+}
+
 // A part that was moved is inside the smallest container its middle is over, and that container is its parent. Parts that go with another one
 // keep their parent. A part that is put inside a container is drawn over it, so it and the parts inside it go to the top, in their order.
 function reparent(diagramId: string, picked: DiagramNode[], moved: DiagramNode[]): { forward: Op[]; inverse: Op[] } {
@@ -820,11 +853,14 @@ export function moveNodes(diagramId: string, moves: DiagramNode[], ends: Record<
   const carried = wireframe ? carriedMoves(diagramId, picked, moves) : []
   const moved = [...picked, ...carried]
   const reparented = wireframe ? reparent(diagramId, picked, moved) : { forward: [], inverse: [] }
+  // A part that is moved into another, or further inside the one it is in, makes that one grow to hold it.
+  const parents = { ...parentsOf(), ...Object.fromEntries(reparented.forward.flatMap((o) => (o.t === 'element' && o.element.type === 'wire' ? [[o.element.id, o.element.parentId] as const] : []))) }
+  const grown = wireframe ? growOps(diagramId, picked.map((m) => m.elementId), moved.map((m) => ({ ...before(m), x: m.x, y: m.y })), parents) : { forward: [], inverse: [] }
   // The lines on the boxes keep the crosses they were drawn to, unless they were given others to choose from.
   const changed = Object.keys(ends).filter((id) => model.relationships[id]).map((id) => lineChange(diagramId, id, ends[id]))
   run(
-    [...moved.map((m) => nodeOp(diagramId, { ...before(m), x: m.x, y: m.y })), ...reparented.forward, ...changed.map((c) => c.op)],
-    [...moved.map((m) => nodeOp(diagramId, before(m))), ...reparented.inverse, ...changed.map((c) => c.back)],
+    [...moved.map((m) => nodeOp(diagramId, { ...before(m), x: m.x, y: m.y })), ...reparented.forward, ...grown.forward, ...changed.map((c) => c.op)],
+    [...moved.map((m) => nodeOp(diagramId, before(m))), ...reparented.inverse, ...grown.inverse, ...changed.map((c) => c.back)],
     key && `${key}:${diagramId}`,
   )
 }
@@ -857,7 +893,9 @@ export function resizeNode(diagramId: string, elementId: string, box: { x: numbe
   const before = model.diagrams[diagramId].nodes.find((n) => n.elementId === elementId)
   if (!before) return
   if (before.x === box.x && before.y === box.y && before.width === box.width && before.height === box.height) return
-  run([nodeOp(diagramId, { ...before, ...box })], [nodeOp(diagramId, before)])
+  // A part of a wireframe that is made bigger makes the part it is in grow to hold it.
+  const grown = growOps(diagramId, [elementId], [{ ...before, ...box }], parentsOf())
+  run([nodeOp(diagramId, { ...before, ...box }), ...grown.forward], [...grown.inverse, nodeOp(diagramId, before)])
 }
 
 // Sets or clears the width and height of several boxes. A number sets it, null clears it so the box fits its content again, and

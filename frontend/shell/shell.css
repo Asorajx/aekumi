@@ -1354,38 +1354,11 @@ body.dock-dragging * {
   gap: var(--space-2);
 }
 
-/* Fields have a light fill and a soft outline that gets stronger when the pointer is over them, and the ring of the accent when they are typed in.
-   Text that cannot be edited has neither. */
-.properties .inspector input:not([type="checkbox"]),
-.properties .inspector select,
-.properties .inspector textarea {
-  border-color: var(--border-strong);
-  background: var(--field);
-}
-
+/* Fields in the panel are 28 high. */
 .properties .inspector input:not([type="checkbox"]),
 .properties .inspector select {
   height: 28px;
   padding-block: 0;
-}
-
-.properties .inspector input:not([type="checkbox"]):hover,
-.properties .inspector select:hover,
-.properties .inspector textarea:hover {
-  border-color: var(--control-edge);
-}
-
-.properties .inspector input:not([type="checkbox"]):focus-visible,
-.properties .inspector select:focus-visible,
-.properties .inspector textarea:focus-visible {
-  border-color: var(--focus);
-  background: var(--surface);
-}
-
-.properties .inspector input:disabled,
-.properties .inspector select:disabled {
-  border-color: var(--border);
-  background: transparent;
 }
 
 .inspector .segmented {

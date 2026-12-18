@@ -156,13 +156,20 @@ textarea {
   width: 100%;
   min-width: 0;
   padding: 5px var(--space-3);
-  border: 1px solid var(--control-edge);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-control);
-  background: var(--surface-raised);
+  background: var(--field);
   transition: border-color var(--transition), box-shadow var(--transition), background-color var(--transition);
 }
 
-/* A field at rest is a filled box. While it is being edited it goes plain with a ring, and a field that cannot be edited has no fill. */
+/* A field at rest has a light fill and a soft outline that gets stronger under the pointer. While it is being edited it goes plain with a ring, and a
+   field that cannot be edited has no fill. */
+input:hover:not(:disabled):not(:read-only):not(:focus-visible),
+select:hover:not(:disabled):not(:focus-visible),
+textarea:hover:not(:disabled):not(:read-only):not(:focus-visible) {
+  border-color: var(--control-edge);
+}
+
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {

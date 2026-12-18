@@ -66,7 +66,7 @@ export const TemplateDiagram = z.discriminatedUnion('type', [
   boxes('architecture'),
   boxes('usecase'),
   z.object({ ...diagramBase, type: z.literal('sequence'), lifelines: z.array(ref.min(1)).max(MAX.items).default([]), messages: z.array(TemplateMessage).max(MAX.items).default([]) }).strict(),
-  TemplateWireframe,
+  TemplateWireframe.extend({ notes: z.array(TemplateNote).max(MAX.notes).default([]) }),
 ])
 
 export const TemplateSchema = z.object({
@@ -150,8 +150,12 @@ export function toTemplate(source: TemplateSource, scope: TemplateScope): Writte
   const taken = new Set([...source.elements.map((e) => e.id), ...keys.values()])
   const partKey = partKeys(targets, parts, taken)
 
+  const notesOf = (d: Diagram) => inOrder(d).flatMap((n) => {
+    const e = byId.get(n.elementId)
+    return e?.type === 'note' ? [{ id: e.id, text: e.properties.text, style: e.properties.style as 'note' | 'text' }] : []
+  })
   const writeDiagram = (d: Diagram): WrittenTemplate['diagrams'][number] => {
-    if (d.type === 'wireframe') return writeWireframe(d, byId, (id) => partKey.get(id), reference)
+    if (d.type === 'wireframe') return { ...writeWireframe(d, byId, (id) => partKey.get(id), reference), notes: notesOf(d) }
     if (d.type === 'sequence') {
       const operations = (id: string) => {
         const to = byId.get(id)
@@ -163,11 +167,7 @@ export function toTemplate(source: TemplateSource, scope: TemplateScope): Writte
         messages: (d.messages ?? []).map((m) => ({ id: m.id, from: m.from ? reference(m.from) : '', to: m.to ? reference(m.to) : '', kind: m.kind, text: labelOf(m, operations(m.to)) })),
       }
     }
-    const notes = inOrder(d).flatMap((n) => {
-      const e = byId.get(n.elementId)
-      return e?.type === 'note' ? [{ id: e.id, text: e.properties.text, style: e.properties.style as 'note' | 'text' }] : []
-    })
-    return { id: d.id, type: d.type, name: d.name, elements: onDiagram(d).map((e) => reference(e.id)), notes }
+    return { id: d.id, type: d.type, name: d.name, elements: onDiagram(d).map((e) => reference(e.id)), notes: notesOf(d) }
   }
 
   return {

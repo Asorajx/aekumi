@@ -16,7 +16,7 @@ import type { ViewProps } from './diagramViews'
 import { InlineInput } from './nodes'
 import { AXIS_LOCK_PX, drags, isPanning, PAN_KEYS, usePanning, whileDragging } from './canvasKeys'
 import { GRID, pageBounds } from './page'
-import { labelOf, layoutSequence, messageLines, messageWidth, ROW, SELF_DROP, SELF_WIDTH } from './sequence'
+import { labelOf, layoutSequence, messageLines, messageWidth, ROW, SELF_DROP, SELF_WIDTH, WORDS_LINE } from './sequence'
 import { LABEL_WIDTH } from '../../shared/layout'
 import Sheet from './Sheet'
 import { onGrid, STEP } from '../../shared/grid'
@@ -61,9 +61,6 @@ const LEFT = 40
 // shows where a message can start.
 const REACH = 60
 const GHOST = 22
-
-// How far apart the lines of the words of a message are.
-const WORDS_LINE = 14
 
 // How far from a lifeline the arrows that show where a message can start are, and how close a bar has to be to a lifeline to join it.
 const OFFSET = 60
@@ -149,10 +146,17 @@ function Sequence({ diagramId, focus, onShowElement, onOpenTask }: Pick<ViewProp
   }
   const lifelines = heads.map((n) => ({ id: n.elementId, x: headOf(n).left + headOf(n).width / 2 }))
   const messages = diagram.messages ?? []
+  const nameOf = (id: string) => elements[id]?.name ?? ''
+  const operationsOf = (id: string) => {
+    const el = elements[id]
+    return el?.type === 'class' ? el.properties.operations : []
+  }
+  const labelFor = (m: (typeof messages)[number]) => labelOf(m, operationsOf(m.to))
   // While an end of a message is dragged, that end is joined to nothing and follows the pointer.
   // Messages that are dragged up or down are moved from where they are drawn now.
-  const drawnAt = shifting ? new Map(layoutSequence(lifelines, messages).messages.map((m) => [m.id, m.y])) : null
-  const live = messages.map((m) =>
+  const withWords = messages.map((m) => ({ ...m, words: labelFor(m) }))
+  const drawnAt = shifting ? new Map(layoutSequence(lifelines, withWords).messages.map((m) => [m.id, m.y])) : null
+  const live = withWords.map((m) =>
     shifting?.ids.includes(m.id) ? { ...m, y: (drawnAt!.get(m.id) ?? 0) + shifting.dy } : reconnecting?.id === m.id ? (reconnecting.end === 'from' ? { ...m, from: '', fromX: reconnecting.x } : { ...m, to: '', toX: reconnecting.x }) : m,
   )
   const layout = layoutSequence(lifelines, live)
@@ -174,13 +178,6 @@ function Sequence({ diagramId, focus, onShowElement, onOpenTask }: Pick<ViewProp
   // The size does not depend on what is being dragged, so the page under the picture stays still while it is.
   const width = Math.max(800, ...heads.map((n) => n.x + (n.width ?? HEAD_WIDTH) + SELF_WIDTH + OFFSET + 120), ...(diagram.bars ?? []).map((b) => (b.x ?? 0) + 120), ...(diagram.fragments ?? []).map((f) => f.right + 40))
   const height = Math.max(layout.height + 80, ...(diagram.bars ?? []).map((b) => b.bottom + 80), ...(diagram.fragments ?? []).map((f) => f.bottom + 80), ...heads.map((n) => (n.height !== undefined ? n.y + n.height + 60 : n.y + 660)))
-
-  const nameOf = (id: string) => elements[id]?.name ?? ''
-  const operationsOf = (id: string) => {
-    const el = elements[id]
-    return el?.type === 'class' ? el.properties.operations : []
-  }
-  const labelFor = (m: (typeof messages)[number]) => labelOf(m, operationsOf(m.to))
 
   // Where a message meets a lifeline. The lifeline has a bar when it is busy, and the message meets the edge of the bar.
   // When it is not, the message meets the lifeline itself, so there is never a gap.

@@ -1,5 +1,5 @@
 import { onGrid, STEP } from './grid'
-import { DEVICES, WIRE } from './wireKinds'
+import { sizeOf, WIRE } from './wireKinds'
 import type { Device, WireKind } from './wireKinds'
 
 
@@ -9,8 +9,8 @@ import type { Device, WireKind } from './wireKinds'
 
 // Works out where the parts of a wireframe go when a template does not say. A part with a place of its own keeps it, and the parts without one are
 // put after the ones that have one, one under the other (or side by side), with a gap between, inside the padding of what holds them. A part grows to
-// hold what is in it, so nothing sticks out. Everything is on the grid. Sizes that are given are always kept. A modal is not in the flow: it is
-// laid over the part it is in, in the middle, and does not make that part bigger.
+// hold what is in it, so nothing sticks out, except a screen, which keeps the size of its device. Everything is on the grid. Sizes that are given are
+// always kept. A modal is not in the flow: it is laid over the part it is in, in the middle, and does not make that part bigger.
 
 export type LayoutIn = {
   kind: WireKind
@@ -41,7 +41,7 @@ const HEADED: readonly WireKind[] = ['screen', 'card', 'modal', 'container']
 
 // The size a part has when it is not given: the one its kind starts with, a screen's from its device, and wider for a long text.
 function natural(p: LayoutIn): { width: number; height: number } {
-  if (p.kind === 'screen') return DEVICES[p.device ?? 'desktop']
+  if (p.kind === 'screen') return sizeOf(p.device ?? 'desktop')
   const meta = WIRE[p.kind]
   const wide = ['button', 'link', 'badge', 'heading', 'text', 'checkbox', 'radio', 'switch', 'alert'].includes(p.kind)
   const longest = Math.max(0, ...(p.text ?? '').split('\n').map((l) => l.length))
@@ -102,8 +102,11 @@ function place(p: LayoutIn, given: number | undefined): LayoutOut {
   const flowed = out.map((o, i) => ({ o, held: !!p.least && fixed[i] })).filter((_, i) => !overlay[i])
   const edge = (side: 'x' | 'y', size: 'width' | 'height') => (flowed.length === 0 ? 0 : Math.max(...flowed.map(({ o, held }) => o[side] + o[size] + (held ? 0 : padding))))
   const reach = { x: edge('x', 'width'), y: edge('y', 'height') }
-  const w = p.width !== undefined ? width : p.layout?.width === 'hug' ? up(reach.x) : Math.max(width, up(reach.x))
-  const height = p.height !== undefined ? p.height : p.layout?.height === 'hug' && p.parts.length > 0 ? up(reach.y) : Math.max(p.least?.height ?? size.height, up(reach.y))
+  // A screen has the size of its device and does not grow, unless its layout says to fit what is in it.
+  const screen = p.kind === 'screen'
+  const w = p.width !== undefined ? width : p.layout?.width === 'hug' ? up(reach.x) : screen ? width : Math.max(width, up(reach.x))
+  const own = p.least?.height ?? size.height
+  const height = p.height !== undefined ? p.height : p.layout?.height === 'hug' && p.parts.length > 0 ? up(reach.y) : screen ? own : Math.max(own, up(reach.y))
   // A modal is in the middle of the part it is over.
   out.forEach((o, i) => {
     if (!overlay[i]) return

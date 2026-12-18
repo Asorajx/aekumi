@@ -139,7 +139,17 @@ export function checkTemplate(template: Template, state: TemplateSource): { prob
       if (!old) gone(`${at}.id`, d.name, d.id, 'diagram')
       else if (old.type !== d.type) problem(`${at}.id`, `${d.name} has the id of ${old.name}, which is a ${old.type} diagram, not a ${d.type} diagram.`)
     }
-    if (d.type === 'wireframe') return // Its parts are checked below, with the parts of the others.
+    // The parts of a wireframe are checked below, with the parts of the others. Its notes are checked as the notes of any other diagram.
+    const checkNotes = (notes: { id?: string }[]) => {
+      const notesThere = new Set(old ? old.nodes.filter((n) => elementsById.get(n.elementId)?.type === 'note').map((n) => n.elementId) : [])
+      notes.forEach((n, j) => {
+        if (n.id === undefined) return
+        const path = `${at}.notes[${j}].id`
+        useId(path, n.id, 'note')
+        if (!notesThere.has(n.id)) gone(path, 'The note', n.id, 'note on that diagram')
+      })
+    }
+    if (d.type === 'wireframe') return checkNotes(d.notes)
     const list = d.type === 'sequence' ? d.lifelines : d.elements
     const listName = d.type === 'sequence' ? 'lifelines' : 'elements'
     const seen = new Set<string>()
@@ -157,13 +167,7 @@ export function checkTemplate(template: Template, state: TemplateSource): { prob
     })
 
     if (d.type !== 'sequence') {
-      const notesThere = new Set(old ? old.nodes.filter((n) => elementsById.get(n.elementId)?.type === 'note').map((n) => n.elementId) : [])
-      d.notes.forEach((n, j) => {
-        if (n.id === undefined) return
-        const path = `${at}.notes[${j}].id`
-        useId(path, n.id, 'note')
-        if (!notesThere.has(n.id)) gone(path, 'The note', n.id, 'note on that diagram')
-      })
+      checkNotes(d.notes)
       return
     }
 

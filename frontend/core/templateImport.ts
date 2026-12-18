@@ -159,6 +159,15 @@ function addNew(template: Template, ctx: Context) {
         element: { id: ctx.partIds.get(p.index)!, type: 'wire', name: '', description: '', parentId: p.row.parent === -1 ? null : ctx.partIds.get(p.row.parent)!, properties: ctx.resolveProps(p.props) } as Element,
         rect: p.rect,
       })))
+      // New notes go in a column to the right of everything on the wireframe.
+      const left = Math.max(0, ...diagram().nodes.map((n) => n.x + (n.width ?? 0))) + 80
+      let top = 0
+      for (const n of d.notes) {
+        if (n.id !== undefined) continue
+        const id = addNote(diagramId, { x: left, y: top }, n.style)
+        setNoteText(id, n.text)
+        top += 140
+      }
       return
     }
 

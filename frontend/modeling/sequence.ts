@@ -10,13 +10,17 @@ import { LABEL_WIDTH, narrowestLabel, wrapLabel } from '../../shared/layout'
 
 export { labelOf, ROW, TOP }
 
+// How far apart the lines of the words of a message are.
+export const WORDS_LINE = 14
+
 // How far a call to itself reaches out and down.
 export const SELF_WIDTH = 40
 const SELF_HEIGHT = 20
 
 type Lifeline = { id: string; x: number }
 // A message has a height of its own once it was placed or moved. Without one it goes in its row, one under the one before.
-type Item = { id: string; from: string; to: string; fromX?: number; toX?: number; kind: Message['kind']; y?: number }
+// "words" is what it says, so a row can be given room for a name that takes many lines.
+type Item = { id: string; from: string; to: string; fromX?: number; toX?: number; kind: Message['kind']; y?: number; words?: string; labelWidth?: number }
 
 export type PlacedMessage = { id: string; y: number; fromX: number; toX: number; self: boolean; kind: Item['kind'] }
 // Where each message is drawn. A message goes from the lifeline it leaves to the
@@ -27,8 +31,16 @@ export function layoutSequence(lifelines: Lifeline[], messages: Item[]): { messa
   // An end that is joined to no lifeline is where it was put.
   const ends = (m: Item) => [x.get(m.from) ?? m.fromX, x.get(m.to) ?? m.toX] as const
   const shown = messages.filter((m) => ends(m).every((e) => e !== undefined))
+  // A message that has a height of its own stays where it is. One that has none goes in its row, with more room above it when its words take more than two lines.
+  let extra = 0
   const ordered = shown
-    .map((m, i) => ({ m, i, y: m.y ?? TOP + i * ROW }))
+    .map((m, i) => {
+      if (m.y === undefined && m.words) {
+        const [fromX, toX] = ends(m)
+        extra += Math.max(0, messageLines(m.words, fromX!, toX!, m.from === m.to && x.has(m.from), m.labelWidth).length - 2) * WORDS_LINE
+      }
+      return { m, i, y: m.y ?? TOP + i * ROW + extra }
+    })
     .sort((a, b) => a.y - b.y || a.i - b.i)
   const placed = ordered.map(({ m, y }): PlacedMessage => ({ id: m.id, y, fromX: ends(m)[0]!, toX: ends(m)[1]!, self: m.from === m.to && x.has(m.from), kind: m.kind }))
 

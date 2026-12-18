@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { planWireframes } from '../../../shared/templateWire'
+import { planWireframes, propsOf } from '../../../shared/templateWire'
 import type { TemplatePart } from '../../../shared/templateWire'
 
 
@@ -56,7 +56,38 @@ describe('planWireframes, a part that gets new parts', () => {
     expect(rectOf(plan, 's')).toEqual({ x: 0, y: 0, width: 400, height: 500 })
   })
 
+  it('never grows a screen, so what is put in it may stick out', () => {
+    const many = Array.from({ length: 30 }, () => part('button'))
+    const plan = planWireframes([{ id: 'd', type: 'wireframe', parts: [part('screen', { id: 's', parts: [part('container', { id: 'c', parts: [part('button', { id: 'b1' }), ...many] })] })] }], state())
+    expect(rectOf(plan, 's')).toEqual({ x: 0, y: 0, width: 400, height: 500 })
+    expect(rectOf(plan, 'c').height).toBeGreaterThan(500)
+  })
+
   it('does not grow the part it is in when that still has room', () => {
     expect(rectOf(planWireframes(template(), state()), 's')).toEqual({ x: 0, y: 0, width: 400, height: 500 })
+  })
+})
+
+
+/* =========================
+   Clearing a layout
+   ========================= */
+
+describe('propsOf, a layout', () => {
+  const layout = { direction: 'row' as const, gap: 8 }
+
+  it('is set by the template, kept when the template says nothing, and taken away by null', () => {
+    const old = { kind: 'container', text: '', layout } as never
+    expect(propsOf(part('container', { layout: { direction: 'column' } }), old)).toMatchObject({ layout: { direction: 'column' } })
+    expect(propsOf(part('container'), old)).toMatchObject({ layout })
+    expect(propsOf(part('container', { layout: null }), old)).not.toHaveProperty('layout')
+  })
+
+  it('lays the parts of a part out in the usual way once its layout is taken away', () => {
+    const row = planWireframes(template({ layout: { direction: 'row' } }), state({ layout }))
+    const cleared = planWireframes(template({ layout: null }), state({ layout }))
+    const buttons = (plan: typeof row) => plan.filter((p) => !p.id).map((p) => p.rect.x)
+    expect(new Set(buttons(row)).size).toBeGreaterThan(1)
+    expect(new Set(buttons(cleared)).size).toBe(1)
   })
 })

@@ -143,16 +143,31 @@ export function reviewTemplate(template: Template, state: ReviewState): Review {
   }
 
   // Diagrams
+  // The notes of a diagram that is there: new ones are added, and one that is there may change its text and its style.
+  const reviewNotes = (notes: { id?: string; text: string; style: NoteStyle }[], old: { name: string }) => {
+    for (const n of notes) {
+      if (n.id === undefined) { add(`add a ${n.style === 'text' ? 'text box' : 'note'} to ${old.name}`, 'notes'); continue }
+      const was = elements.get(n.id)
+      if (was?.type !== 'note') continue
+      const patch: { text?: string; style?: NoteStyle } = {}
+      const lines: string[] = []
+      if (n.text !== was.properties.text) { patch.text = n.text; lines.push(change('text', was.properties.text, n.text)) }
+      if (n.style !== was.properties.style) { patch.style = n.style; lines.push(change('style', was.properties.style, n.style)) }
+      if (lines.length > 0) updates.push({ key: `note:${n.id}`, kind: 'note', id: n.id, title: `Note on ${old.name}`, lines, impact: [], patch })
+    }
+  }
   const parts = planWireframes(template.diagrams, state, (r) => identityOf(resolve(r)) ?? r)
   template.diagrams.forEach((d, di) => {
     if (d.type !== 'wireframe') return
     const mine = parts.filter((p) => p.diagram === di)
     if (d.id === undefined) {
-      add(`wireframe ${d.name} (${plural(mine.length, 'part')})`, 'diagrams')
+      add(`wireframe ${d.name} (${plural(mine.length, 'part')}${d.notes.length ? `, ${plural(d.notes.length, 'note')}` : ''})`, 'diagrams')
       additions.parts += mine.length
+      additions.notes += d.notes.length
       return
     }
     const old = diagrams.get(d.id)!
+    reviewNotes(d.notes, old)
     if (d.name !== old.name) updates.push({ key: `diagram:${d.id}`, kind: 'diagram', id: d.id, title: `wireframe ${old.name}`, lines: [change('name', old.name, d.name)], impact: [], patch: { name: d.name } })
     for (const p of mine) {
       const label = `${WIRE[p.props.kind].label.toLowerCase()}${p.props.text ? ` ${quote(p.props.text)}` : ''}`
@@ -185,16 +200,7 @@ export function reviewTemplate(template: Template, state: ReviewState): Review {
       if (who && !there.has(who)) add(`add ${nameOfRef(reference)} to ${old.name}`, 'placements')
     }
     if (d.type !== 'sequence') {
-      for (const n of d.notes) {
-        if (n.id === undefined) { add(`add a ${n.style === 'text' ? 'text box' : 'note'} to ${old.name}`, 'notes'); continue }
-        const was = elements.get(n.id)
-        if (was?.type !== 'note') continue
-        const patch: { text?: string; style?: NoteStyle } = {}
-        const lines: string[] = []
-        if (n.text !== was.properties.text) { patch.text = n.text; lines.push(change('text', was.properties.text, n.text)) }
-        if (n.style !== was.properties.style) { patch.style = n.style; lines.push(change('style', was.properties.style, n.style)) }
-        if (lines.length > 0) updates.push({ key: `note:${n.id}`, kind: 'note', id: n.id, title: `Note on ${old.name}`, lines, impact: [], patch })
-      }
+      reviewNotes(d.notes, old)
       continue
     }
     for (const m of d.messages) {

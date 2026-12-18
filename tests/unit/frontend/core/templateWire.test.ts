@@ -260,3 +260,47 @@ describe('export and import of a wireframe', () => {
     expect(checkModel(getModel())).toEqual([])
   })
 })
+
+
+/* =========================
+   Notes and layouts
+   ========================= */
+
+describe('a wireframe with notes', () => {
+  const notes = () => Object.values(getModel().elements).filter((e) => e.type === 'note') as Extract<Element, { type: 'note' }>[]
+
+  it('adds a note to the right of the parts, and exports it again with its text', () => {
+    apply(shop({ notes: [{ text: 'Check this screen with the team', style: 'note' }] }))
+    expect(notes().map((n) => n.properties.text)).toEqual(['Check this screen with the team'])
+    const there = wireframe().nodes.filter((n) => n.elementId === notes()[0].id)
+    const right = Math.max(...wireframe().nodes.filter((n) => n.elementId !== notes()[0].id).map((n) => n.x + (n.width ?? 0)))
+    expect(there[0].x).toBeGreaterThan(right)
+    expect(checkModel(getModel())).toEqual([])
+    expect(whole().diagrams.find((d: { type: string }) => d.type === 'wireframe').notes).toMatchObject([{ id: notes()[0].id, text: 'Check this screen with the team' }])
+  })
+
+  it('changes the text of a note that is there, and refuses one that is not on the wireframe', () => {
+    apply(shop({ notes: [{ text: 'First' }] }))
+    const t = whole()
+    const w = t.diagrams.find((d: { type: string }) => d.type === 'wireframe')
+    w.notes[0].text = 'Second'
+    apply(t)
+    expect(notes().map((n) => n.properties.text)).toEqual(['Second'])
+    w.notes[0].id = 'zz'
+    expect(checkTemplate(read(t), sourceOf(getModel())).problems.map((p) => p.path)).toEqual([`diagrams[${t.diagrams.indexOf(w)}].notes[0].id`])
+  })
+})
+
+describe('a template that takes a layout away', () => {
+  it('lets a part lay out its parts in the usual way again', () => {
+    apply(shop())
+    const card = wires().find((e) => e.properties.text === 'Offer')!
+    setPart(card.id, { layout: { direction: 'row' } })
+    const t = whole()
+    const w = t.diagrams.find((d: { type: string }) => d.type === 'wireframe')
+    const home = w.parts[0]
+    home.parts.find((p: { id?: string }) => p.id === card.id).layout = null
+    apply(t)
+    expect((getModel().elements[card.id] as Extract<Element, { type: 'wire' }>).properties.layout).toBeUndefined()
+  })
+})

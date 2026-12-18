@@ -4,7 +4,7 @@ import { allowedRelationshipTypes } from '../../shared/relationshipRules'
 import { ChevronRightIcon } from '../components/icons'
 import { DIAGRAM_KINDS } from '../../shared/diagramKinds'
 import { NOTE_STYLES, STEREOTYPES } from '../../shared/schema'
-import { DEVICE_NAMES, hasField, LAYOUT_ALIGNS, LAYOUT_DIRECTIONS, TARGET_ACTIONS, WIRE, WIRE_ACTIONS, WIRE_EVENTS, WIRE_KINDS } from '../../shared/wireKinds'
+import { DEVICE_LABELS, DEVICE_NAMES, DEVICES, hasField, LAYOUT_ALIGNS, LAYOUT_DIRECTIONS, TARGET_ACTIONS, WIRE, WIRE_ACTIONS, WIRE_EVENTS, WIRE_KINDS } from '../../shared/wireKinds'
 import type { WireKind } from '../../shared/wireKinds'
 import { diagramLines, projectLines } from '../../shared/templateStats'
 import { isOwned } from '../../shared/schema'
@@ -208,10 +208,11 @@ function Events({ id, events, onShowElement }: { id: string; events: WireEvent[]
 
 // A part of a wireframe is only on its diagram too. What it has depends on its kind, and changing the kind keeps what the new kind also has.
 function PartSection({ id, diagramId, onShowElement }: { id: string; diagramId: string; onShowElement: UseProps['onShowElement'] }) {
-  const { elements } = useModel()
+  const { elements, diagrams } = useModel()
   const el = elements[id]
   if (el?.type !== 'wire') return null
   const p = el.properties
+  const box = diagrams[diagramId]?.nodes.find((n) => n.elementId === id)
   const has = (f: Parameters<typeof hasField>[1]) => hasField(p.kind, f)
   const layout = p.layout
   const check = (label: string, key: 'required' | 'disabled' | 'checked' | 'locked' | 'fixed' | 'hidden') => (
@@ -254,7 +255,7 @@ function PartSection({ id, diagramId, onShowElement }: { id: string; diagramId: 
         <label>
           Device
           <select value={p.device ?? 'desktop'} onChange={(e) => setDevice(diagramId, id, e.target.value as typeof DEVICE_NAMES[number])}>
-            {DEVICE_NAMES.map((d) => <option key={d} value={d}>{d[0].toUpperCase() + d.slice(1)}</option>)}
+            {DEVICE_NAMES.map((d) => <option key={d} value={d}>{DEVICE_LABELS[d]}{d === 'custom' ? (p.device === 'custom' && box?.width ? ` · ${box.width} × ${box.height}` : '') : ` · ${DEVICES[d].width} × ${DEVICES[d].height}`}</option>)}
           </select>
         </label>
       )}

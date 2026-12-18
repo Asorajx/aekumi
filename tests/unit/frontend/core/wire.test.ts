@@ -250,6 +250,25 @@ describe('a screen', () => {
     expect(wire(s).properties.device).toBe('desktop')
     expect(node(s)).toMatchObject({ width: 1280, height: 800 })
   })
+
+  it('is for a custom device once it is resized by hand, and for a device again when it has that size', () => {
+    const s = addPart('w', 'screen', { x: 0, y: 0 })
+    resizeNode('w', s, { x: 0, y: 0, width: 900, height: 600 })
+    expect(wire(s).properties.device).toBe('custom')
+    resizeNode('w', s, { x: 0, y: 0, width: 390, height: 840 })
+    expect(wire(s).properties.device).toBe('mobile')
+    resizeNode('w', s, { x: 0, y: 0, width: 900, height: 600 })
+    undo()
+    expect(wire(s).properties.device).toBe('mobile')
+    expect(node(s)).toMatchObject({ width: 390, height: 840 })
+  })
+
+  it('keeps its size when it is set to custom', () => {
+    const s = addPart('w', 'screen', { x: 0, y: 0 })
+    setDevice('w', s, 'custom')
+    expect(wire(s).properties.device).toBe('custom')
+    expect(node(s)).toMatchObject({ width: 1280, height: 800 })
+  })
 })
 
 describe('events', () => {

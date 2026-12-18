@@ -7,7 +7,7 @@ import { DIAGRAM_KINDS } from '../../shared/diagramKinds'
 import { groupMates } from '../../shared/groups'
 import { LOOK_KEYS } from '../../shared/lineLooks'
 import { isNote, isOwned, isUseCaseType, USE_CASE_TYPES } from '../../shared/schema'
-import { DEVICES, WIRE } from '../../shared/wireKinds'
+import { deviceOf, DEVICES, WIRE } from '../../shared/wireKinds'
 import type { Device, WireKind } from '../../shared/wireKinds'
 import { descendants, parentFor } from '../../shared/wireframe'
 import { LAYOUT_PADDING, layoutParts } from '../../shared/wireLayout'
@@ -591,14 +591,14 @@ export function arrangeParts(diagramId: string, id: string) {
   run(forward, inverse.reverse())
 }
 
-// Gives a screen the size of a device, with the device it is for, in one step.
+// Gives a screen the size of a device, with the device it is for, in one step. Custom keeps the size it has.
 export function setDevice(diagramId: string, id: string, device: Device) {
   const props = wireProps(id)
   const was = model.diagrams[diagramId].nodes.find((n) => n.elementId === id)
   if (!was || props.device === device) return
   const before = model.elements[id]
   run(
-    [{ t: 'element', element: { ...before, properties: { ...props, device } } as Element }, nodeOp(diagramId, { ...was, ...DEVICES[device] })],
+    [{ t: 'element', element: { ...before, properties: { ...props, device } } as Element }, nodeOp(diagramId, { ...was, ...(device === 'custom' ? {} : DEVICES[device]) })],
     [{ t: 'element', element: before }, nodeOp(diagramId, was)],
   )
 }
@@ -895,7 +895,11 @@ export function resizeNode(diagramId: string, elementId: string, box: { x: numbe
   if (before.x === box.x && before.y === box.y && before.width === box.width && before.height === box.height) return
   // A part of a wireframe that is made bigger makes the part it is in grow to hold it.
   const grown = growOps(diagramId, [elementId], [{ ...before, ...box }], parentsOf())
-  run([nodeOp(diagramId, { ...before, ...box }), ...grown.forward], [...grown.inverse, nodeOp(diagramId, before)])
+  // A screen that is given a size by hand is for the device that has that size, or custom.
+  const screen = model.elements[elementId]
+  const device = screen?.type === 'wire' && screen.properties.kind === 'screen' ? deviceOf(box.width, box.height) : undefined
+  const changed = screen?.type === 'wire' && device && device !== (screen.properties.device ?? 'desktop') ? [screen, { ...screen, properties: { ...screen.properties, device } } as Element] : undefined
+  run([nodeOp(diagramId, { ...before, ...box }), ...grown.forward, ...(changed ? [{ t: 'element' as const, element: changed[1] }] : [])], [...(changed ? [{ t: 'element' as const, element: changed[0] }] : []), ...grown.inverse, nodeOp(diagramId, before)])
 }
 
 // Sets or clears the width and height of several boxes. A number sets it, null clears it so the box fits its content again, and

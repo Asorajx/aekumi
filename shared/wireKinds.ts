@@ -79,9 +79,17 @@ export const DEVICES = {
   tablet: { width: 770, height: 1020 },
   mobile: { width: 390, height: 840 },
 } as const
-export type Device = keyof typeof DEVICES
-export const DEVICE_NAMES = Object.keys(DEVICES) as [Device, ...Device[]]
-export const DEVICE_LABELS: Record<Device, string> = { desktop: 'Desktop', tablet: 'Tablet', mobile: 'Mobile' }
+// A screen is one of these devices, or custom when it has a size of its own.
+export type Device = keyof typeof DEVICES | 'custom'
+export const DEVICE_NAMES: [Device, ...Device[]] = ['desktop', 'tablet', 'mobile', 'custom']
+export const DEVICE_LABELS: Record<Device, string> = { desktop: 'Desktop', tablet: 'Tablet', mobile: 'Mobile', custom: 'Custom' }
+
+// The size a device starts with. A custom screen starts as a desktop.
+export const sizeOf = (device: Device) => DEVICES[device === 'custom' ? 'desktop' : device]
+
+// The device a size is: the one that has that size, or custom.
+export const deviceOf = (width: number, height: number): Device =>
+  (Object.keys(DEVICES) as (keyof typeof DEVICES)[]).find((d) => DEVICES[d].width === width && DEVICES[d].height === height) ?? 'custom'
 
 export const WIRE_EVENTS = ['click', 'change', 'submit', 'load'] as const
 // What an event does. A target is another part: a screen to go to, a modal to open or close, or a part to show or hide. A note says what happens when

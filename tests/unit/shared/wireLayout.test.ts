@@ -95,3 +95,13 @@ describe('modals and lists', () => {
   })
 })
 
+
+describe('a screen', () => {
+  it('keeps the size of its device when its parts need more room, and grows only when its layout says to fit them', () => {
+    const tall = Array.from({ length: 30 }, () => part('button', { text: 'Go' }))
+    const [kept] = layoutParts([part('screen', { device: 'mobile' }, tall)], { x: 0, y: 0 })
+    expect([kept.width, kept.height]).toEqual([390, 840])
+    const [fitted] = layoutParts([part('screen', { device: 'mobile', layout: { direction: 'column', height: 'hug' } }, tall)], { x: 0, y: 0 })
+    expect(fitted.height).toBeGreaterThan(840)
+  })
+})

@@ -121,3 +121,23 @@ describe('messageLines', () => {
     expect(messageLines('abcdefghijklmnopqrstuvwxyz now', 100, 300, false, 40)[0]).toBe('abcdefghijklmnopqrstuvwxyz')
   })
 })
+
+
+describe('layoutSequence with long names', () => {
+  const long = Array.from({ length: 12 }, (_, i) => `argument${i}`).join(', ')
+
+  it('gives a message with no height of its own more room above it when its words take more than two lines, and the ones after it follow', () => {
+    const plain = layoutSequence(lifelines, [call('1', 'a', 'b'), call('2', 'a', 'b'), call('3', 'a', 'b')]).messages
+    const roomy = layoutSequence(lifelines, [call('1', 'a', 'b'), { ...call('2', 'a', 'b'), words: long }, call('3', 'a', 'b')]).messages
+    expect(roomy[0].y).toBe(plain[0].y)
+    expect(roomy[1].y).toBeGreaterThan(plain[1].y)
+    expect(roomy[2].y - roomy[1].y).toBe(ROW)
+  })
+
+  it('leaves a message that was placed where it is, and does not move for a short name', () => {
+    const kept = layoutSequence(lifelines, [call('1', 'a', 'b', 300), { ...call('2', 'a', 'b', 400), words: long }]).messages
+    expect(kept.map((m) => m.y)).toEqual([300, 400])
+    const short = layoutSequence(lifelines, [call('1', 'a', 'b'), { ...call('2', 'a', 'b'), words: 'go()' }]).messages
+    expect(short[1].y - short[0].y).toBe(ROW)
+  })
+})

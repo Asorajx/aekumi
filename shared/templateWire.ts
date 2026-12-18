@@ -27,7 +27,7 @@ export type TemplatePart = {
   checked?: boolean
   validation?: string
   device?: Device
-  layout?: LayoutIn['layout']
+  layout?: LayoutIn['layout'] | null
   events?: WireEvent[]
   ref?: string
   note?: string
@@ -66,7 +66,7 @@ export const TemplatePart: z.ZodType<TemplatePart> = z.lazy(() =>
       align: z.enum(LAYOUT_ALIGNS).optional(),
       width: z.enum(LAYOUT_SIZES).optional(),
       height: z.enum(LAYOUT_SIZES).optional(),
-    }).strict().optional(),
+    }).strict().nullable().optional(),
     events: z.array(z.object({ on: z.enum(WIRE_EVENTS), do: z.enum(WIRE_ACTIONS), target: z.string().max(L.ref).optional(), note: text.optional() }).strict()).max(50).optional(),
     ref: z.string().max(L.ref).optional(),
     note: text.optional(),
@@ -193,7 +193,7 @@ export function propsOf(p: TemplatePart, old?: WireProps): WireProps {
   for (const f of ['required', 'disabled', 'checked', 'locked', 'fixed', 'hidden'] as const) set(f, p[f], p[f] === false)
   for (const f of ['validation', 'note', 'ref'] as const) set(f, p[f], p[f] === '')
   set('device', p.device, false)
-  set('layout', p.layout, false)
+  set('layout', p.layout, p.layout === null)
   set('events', p.events, p.events?.length === 0)
   return next as WireProps
 }
@@ -242,7 +242,7 @@ export function planWireframes(
       // A part that is there keeps its size, unless it holds parts and may grow: then its size is the least it has, and what is put in it can make it bigger.
       const grows = !!r && kids.length > 0 && !(p.fixed ?? there?.properties.fixed)
       return {
-        kind: p.kind, text: p.text ?? there?.properties.text, items: p.items ?? there?.properties.items, device: p.device ?? there?.properties.device, layout: p.layout ?? there?.properties.layout,
+        kind: p.kind, text: p.text ?? there?.properties.text, items: p.items ?? there?.properties.items, device: p.device ?? there?.properties.device, layout: p.layout === null ? undefined : (p.layout ?? there?.properties.layout),
         x: p.x ?? (r ? r.x - parentAt.x : undefined), y: p.y ?? (r ? r.y - parentAt.y : undefined),
         width: p.width ?? (grows ? undefined : r?.width), height: p.height ?? (grows ? undefined : r?.height), ...(grows ? { least: { width: r!.width, height: r!.height } } : {}), parts: kids,
       }

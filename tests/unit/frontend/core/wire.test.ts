@@ -3,7 +3,7 @@ import type { Element, Op, Snapshot } from '../../../../shared/schema'
 import { checkModel } from '../../../../shared/modelIntegrity'
 import { reduce } from '../../../../frontend/core/reducer'
 import {
-  addPart, addPattern, arrangeParts, deleteDiagram, getModel, loadModel, moveNodes, orderPart, pasteElements, redo, removeElementsFromDiagram, resizeNode, setDevice, setPart, undo,
+  addPart, addPattern, arrangeParts, deleteDiagram, getModel, loadModel, moveNodes, orderPart, pasteElements, redo, removeElementsFromDiagram, resizeNode, setDevice, setPart, sizeNodes, undo,
 } from '../../../../frontend/core/model'
 
 
@@ -363,6 +363,74 @@ describe('applying a layout', () => {
   })
 })
 
+describe('arranging the parts of a part that cannot grow', () => {
+  const sizeOf = (id: string) => [node(id).width, node(id).height]
+
+  it('keeps the size of a screen that is smaller than its parts need', () => {
+    const screen = addPart('w', 'screen', { x: 0, y: 0 })
+    for (let i = 0; i < 3; i++) addPart('w', 'card', { x: 40, y: 40 + i * 160 })
+    resizeNode('w', screen, { x: 0, y: 0, width: 800, height: 200 }, true)
+    arrangeParts('w', screen)
+    expect(sizeOf(screen)).toEqual([800, 200])
+    expect(wire(screen).properties.device).toBe('custom')
+    undo()
+    expect(sizeOf(screen)).toEqual([800, 200])
+  })
+
+  it('keeps the size of a part with a fixed size', () => {
+    const box = addPart('w', 'container', { x: 0, y: 0 })
+    for (let i = 0; i < 3; i++) addPart('w', 'input', { x: 10, y: 10 + i * 5 })
+    setPart(box, { fixed: true })
+    resizeNode('w', box, { x: 0, y: 0, width: 300, height: 60 }, true)
+    arrangeParts('w', box)
+    expect(sizeOf(box)).toEqual([300, 60])
+  })
+})
+
+describe('arranging the parts of a part that is inside others', () => {
+  const sizeOf = (id: string) => [node(id).width, node(id).height]
+  // An outer card in a screen, an inner card in it, and four inputs in the inner card.
+  function nested(outerFixed = false) {
+    const screen = addPart('w', 'screen', { x: 0, y: 0 })
+    const outer = addPart('w', 'card', { x: 20, y: 20 })
+    const inner = addPart('w', 'card', { x: 30, y: 30 })
+    for (let i = 0; i < 4; i++) addPart('w', 'input', { x: 45, y: 45 + i * 5 })
+    if (outerFixed) setPart(outer, { fixed: true })
+    return { screen, outer, inner }
+  }
+
+  it('grows the parts that hold it, and stops at the screen', () => {
+    const { screen, outer, inner } = nested()
+    const before = { screen: sizeOf(screen), outer: sizeOf(outer), inner: sizeOf(inner) }
+    arrangeParts('w', inner)
+    expect(node(inner).height!).toBeGreaterThan(before.inner[1]!)
+    expect(node(outer).height!).toBeGreaterThanOrEqual(node(inner).y + node(inner).height! - node(outer).y)
+    expect(sizeOf(screen)).toEqual(before.screen)
+    undo()
+    expect({ screen: sizeOf(screen), outer: sizeOf(outer), inner: sizeOf(inner) }).toEqual(before)
+    redo()
+    expect(node(inner).height!).toBeGreaterThan(before.inner[1]!)
+  })
+
+  it('stops growing at a part with a fixed size', () => {
+    const { outer, inner } = nested(true)
+    const before = sizeOf(outer)
+    arrangeParts('w', inner)
+    expect(node(inner).height!).toBeGreaterThan(140)
+    expect(sizeOf(outer)).toEqual(before)
+  })
+
+  it('grows a part that holds the arranged part when the arranged part is a container inside it', () => {
+    const { outer } = nested()
+    const before = sizeOf(outer)
+    arrangeParts('w', outer)
+    expect(node(outer).height!).toBeGreaterThanOrEqual(before[1]!)
+    const again = sizeOf(outer)
+    arrangeParts('w', outer)
+    expect(sizeOf(outer)).toEqual(again)
+  })
+})
+
 
 /* =========================
    A part that holds others grows
@@ -414,5 +482,86 @@ describe('a part that holds others', () => {
     expect(bottom(outer)).toBeGreaterThanOrEqual(bottom(inner) + 20)
     undo()
     expect(bottom(outer)).toBeGreaterThanOrEqual(bottom(inner) + 20)
+  })
+})
+
+describe('aligning and sizing parts', () => {
+  const sizeOf = (id: string) => [node(id).width, node(id).height]
+
+  it('keeps the part a part is in when it is moved with keepParents', () => {
+    const { screen, card, button } = page()
+    const other = addPart('w', 'container', { x: 400, y: 100 })
+    moveNodes('w', [{ ...node(button), x: 420, y: 120 }], {}, undefined, true)
+    expect(wire(button).parentId).toBe(card)
+    expect(wire(other).parentId).toBe(screen)
+    moveNodes('w', [{ ...node(button), x: 430, y: 130 }])
+    expect(wire(button).parentId).toBe(other)
+  })
+
+  it('makes the part a part is in grow when a part is made as wide as a wider one', () => {
+    const { screen, card, button } = page()
+    const wide = addPart('w', 'input', { x: 500, y: 500 })
+    resizeNode('w', wide, { x: 500, y: 500, width: 400, height: 40 }, true)
+    sizeNodes('w', [{ elementId: button, width: 400 }])
+    expect(node(button).width).toBe(400)
+    expect(node(card).width!).toBeGreaterThanOrEqual(node(button).x + 400 + 20 - node(card).x)
+    expect(sizeOf(screen)).toEqual([1280, 800])
+    undo()
+    expect(node(button).width).toBe(120)
+    expect(sizeOf(card)).toEqual([240, 140])
+    redo()
+    expect(node(button).width).toBe(400)
+  })
+
+  it('does not make a part with a fixed size grow', () => {
+    const { card, button } = page()
+    setPart(card, { fixed: true })
+    sizeNodes('w', [{ elementId: button, width: 600 }])
+    expect(sizeOf(card)).toEqual([240, 140])
+  })
+
+  it('leaves a size alone when the layout of the part it is in sets it', () => {
+    const { card, button } = page()
+    setPart(card, { layout: { direction: 'column', align: 'stretch' } })
+    sizeNodes('w', [{ elementId: button, width: 500, height: 80 }])
+    expect(node(button).width).toBe(120)
+    expect(node(button).height).toBe(80)
+  })
+
+  it('gives a part the size it starts with when it is reset, and the part it is in grows to hold it', () => {
+    const { card, button } = page()
+    resizeNode('w', button, { x: 120, y: 120, width: 50, height: 20 }, true)
+    resizeNode('w', card, { x: 100, y: 100, width: 100, height: 60 }, true)
+    sizeNodes('w', [{ elementId: button, width: null, height: null }])
+    expect(sizeOf(button)).toEqual([120, 40])
+    expect(node(card).width!).toBeGreaterThanOrEqual(node(button).x + 120 + 20 - node(card).x)
+    expect(node(card).height!).toBeGreaterThanOrEqual(node(button).y + 40 + 20 - node(card).y)
+  })
+
+  it('makes a part that is reset big enough for what is in it', () => {
+    const box = addPart('w', 'container', { x: 0, y: 0 })
+    for (let i = 0; i < 4; i++) addPart('w', 'input', { x: 20, y: 20 + i * 60 })
+    resizeNode('w', box, { x: 0, y: 0, width: 300, height: 100 }, true)
+    sizeNodes('w', [{ elementId: box, width: null, height: null }])
+    expect(node(box).height!).toBeGreaterThanOrEqual(20 + 3 * 60 + node(box).y + 20)
+    undo()
+    expect(sizeOf(box)).toEqual([300, 100])
+  })
+
+  it('resizes a screen or a fixed part by hand and keeps its device in step', () => {
+    const { screen, card } = page()
+    setPart(card, { fixed: true })
+    sizeNodes('w', [{ elementId: screen, width: 390, height: 840 }, { elementId: card, width: 500 }])
+    expect(wire(screen).properties.device).toBe('mobile')
+    expect(node(card).width).toBe(500)
+    sizeNodes('w', [{ elementId: screen, width: 500, height: 500 }])
+    expect(wire(screen).properties.device).toBe('custom')
+    sizeNodes('w', [{ elementId: screen, width: null, height: null }])
+    expect(wire(screen).properties.device).toBe('desktop')
+    expect(sizeOf(screen)).toEqual([1280, 800])
+    undo()
+    expect(wire(screen).properties.device).toBe('custom')
+    undo()
+    expect(wire(screen).properties.device).toBe('mobile')
   })
 })

@@ -3,7 +3,7 @@ import type { Element, Op, Snapshot } from '../../../../shared/schema'
 import { parseTemplate, toTemplate } from '../../../../shared/template'
 import { checkTemplate } from '../../../../shared/templateCheck'
 import { checkModel } from '../../../../shared/modelIntegrity'
-import { addPart, getModel, loadModel, setPart, undo } from '../../../../frontend/core/model'
+import { addPart, getModel, loadModel, setPart, sizeNodes, undo } from '../../../../frontend/core/model'
 import { applyTemplate, sourceOf } from '../../../../frontend/core/templateImport'
 import { reviewTemplate } from '../../../../shared/templateReview'
 
@@ -302,5 +302,17 @@ describe('a template that takes a layout away', () => {
     home.parts.find((p: { id?: string }) => p.id === card.id).layout = null
     apply(t)
     expect((getModel().elements[card.id] as Extract<Element, { type: 'wire' }>).properties.layout).toBeUndefined()
+  })
+})
+
+describe('a template of a screen that was sized', () => {
+  it('writes the device the size is for, and the size', () => {
+    apply(shop())
+    const home = wires().find((w) => w.properties.kind === 'screen' && w.properties.text === 'Home')!
+    sizeNodes(wireframe().id, [{ elementId: home.id, width: 390, height: 840 }])
+    const written = () => whole().diagrams.find((x: { type: string }) => x.type === 'wireframe').parts.find((p: { id?: string }) => p.id === home.id)
+    expect(written()).toMatchObject({ device: 'mobile' })
+    sizeNodes(wireframe().id, [{ elementId: home.id, width: 500, height: 500 }])
+    expect(written()).toMatchObject({ device: 'custom', width: 500, height: 500 })
   })
 })

@@ -695,7 +695,7 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
   }
 
   // Saves boxes at new places as one step. The lines on them keep clear of the boxes, as they do when a box is dragged.
-  const commitMoves = (moves: { elementId: string; x: number; y: number }[], key?: string) => {
+  const commitMoves = (moves: { elementId: string; x: number; y: number }[], key?: string, keepParents = false) => {
     const before: Record<string, Rect> = {}
     const after: Record<string, Rect> = {}
     for (const node of getModel().diagrams[diagramId].nodes) {
@@ -713,7 +713,7 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
       const [a, b] = [r.from, r.to].map((id) => ({ x: (after[id]?.x ?? 0) - (before[id]?.x ?? 0), y: (after[id]?.y ?? 0) - (before[id]?.y ?? 0) }))
       if (r.bends?.length && (a.x !== 0 || a.y !== 0) && a.x === b.x && a.y === b.y) ends[r.id] = { ...ends[r.id], bends: r.bends.map((p) => ({ x: p.x + a.x, y: p.y + a.y })) }
     }
-    moveNodes(diagramId, moves, ends, key)
+    moveNodes(diagramId, moves, ends, key, keepParents)
   }
 
   // A new line starts out on the arrow or cross it was drawn from and the cross it was dropped on. When a box is moved,
@@ -786,8 +786,18 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
       })
     : []
   const arrange = (moves: (boxes: Box[], others: Box[]) => Move[]) => {
-    const drawn = (picked: boolean) => nodes.flatMap((n): Box[] => (!!n.selected === picked && n.type !== 'suggested' && elements[n.id]?.type !== 'system_boundary' && n.measured?.width && n.measured.height ? [{ id: n.id, x: n.position.x, y: n.position.y, width: n.measured.width, height: n.measured.height }] : []))
-    commitMoves(moves(drawn(true), drawn(false)).map((m) => ({ elementId: m.id, x: m.x, y: m.y })))
+    // On a wireframe a part that is picked with the part it is inside goes with it, and no part changes the part it is in.
+    const wireframe = diagram.type === 'wireframe'
+    const holders = (id: string) => {
+      const found: string[] = []
+      for (let up = (elements[id] as { parentId?: string | null }).parentId; up; up = (elements[up] as { parentId?: string | null }).parentId) found.push(up)
+      return found
+    }
+    const inside = (id: string) => holders(id).some((up) => pickedIds.includes(up))
+    // The parts that hold a picked part are not in its way, and neither are the parts inside it.
+    const around = (id: string) => inside(id) || pickedIds.some((up) => holders(up).includes(id))
+    const drawn = (picked: boolean) => nodes.flatMap((n): Box[] => (!!n.selected === picked && n.type !== 'suggested' && elements[n.id]?.type !== 'system_boundary' && !(wireframe && (picked ? inside(n.id) : around(n.id))) && n.measured?.width && n.measured.height ? [{ id: n.id, x: n.position.x, y: n.position.y, width: n.measured.width, height: n.measured.height }] : []))
+    commitMoves(moves(drawn(true), drawn(false)).map((m) => ({ elementId: m.id, x: m.x, y: m.y })), undefined, wireframe)
   }
   const alignItem = (label: string, how: Alignment): ContextItem => ({ label, onSelect: () => arrange((boxes) => align(boxes, how)) })
   const alignItems: ContextItem[] = [alignItem('Left', 'left'), alignItem('Centre', 'centre'), alignItem('Right', 'right'), 'separator', alignItem('Top', 'top'), alignItem('Middle', 'middle'), alignItem('Bottom', 'bottom')]
@@ -846,6 +856,8 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
   }
 
   const arrangeDiagram = (chosen?: Direction) => {
+    // The boxes of a wireframe are held in parts, so it is arranged part by part from the menu of a part, never as a whole.
+    if (diagram.type === 'wireframe') return
     if (chosen) setDirection(chosen)
     const used = pickedBoxes >= 2 ? arrangeable.filter((n) => n.selected) : arrangeable
     const sizeOf = (n: Node) => ({ id: n.id, type: elements[n.id].type, x: n.position.x, y: n.position.y, width: n.measured?.width ?? Number.NaN, height: n.measured?.height ?? Number.NaN })
@@ -1106,13 +1118,17 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
           <SizeIcon />
           <ChevronDownIcon />
         </button>
-        <button className="toolbar-button" aria-label={pickedBoxes === 0 ? 'Arrange Diagram' : 'Arrange Selection'} disabled={pickedBoxes === 1 || arrangeable.length < 2 || tidying} onClick={() => arrangeDiagram()}>
-          {pickedBoxes === 0 ? <ArrangeIcon /> : <ArrangeSelectionIcon />}
-        </button>
-        {diagram.type !== 'usecase' && (
-          <button className="icon-button" aria-label="Arrange direction" aria-haspopup="menu" disabled={pickedBoxes === 1 || arrangeable.length < 2 || tidying} onClick={(e) => setArrangeMenu({ ...below(e.currentTarget), kind: 'direction' })}>
-            <ChevronDownIcon />
-          </button>
+        {diagram.type !== 'wireframe' && (
+          <>
+            <button className="toolbar-button" aria-label={pickedBoxes === 0 ? 'Arrange Diagram' : 'Arrange Selection'} disabled={pickedBoxes === 1 || arrangeable.length < 2 || tidying} onClick={() => arrangeDiagram()}>
+              {pickedBoxes === 0 ? <ArrangeIcon /> : <ArrangeSelectionIcon />}
+            </button>
+            {diagram.type !== 'usecase' && (
+              <button className="icon-button" aria-label="Arrange direction" aria-haspopup="menu" disabled={pickedBoxes === 1 || arrangeable.length < 2 || tidying} onClick={(e) => setArrangeMenu({ ...below(e.currentTarget), kind: 'direction' })}>
+                <ChevronDownIcon />
+              </button>
+            )}
+          </>
         )}
         {groupable && <span className="toolbar-divider" role="separator" aria-orientation="vertical" />}
         {groupable && (

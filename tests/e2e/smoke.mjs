@@ -3289,6 +3289,33 @@ section('wireframe', [], async () => {
   await menuClick('undo')
   await eventually(async () => (await page.locator('.react-flow__node-wire').count()) === kinds.length, 'one Undo should take the whole pattern away')
 
+  // A wireframe is arranged part by part, so the buttons that arrange a whole diagram are not offered, and a screen keeps its size when its parts are arranged.
+  assert.equal(await page.locator('header.toolbar').getByRole('button', { name: /^Arrange/ }).count(), 0, 'a wireframe should not offer Arrange Diagram, Arrange Selection or the direction')
+  {
+    const screen = page.locator('.react-flow__node-wire').first()
+    const size = async () => { const box = await screen.boundingBox(); return [Math.round(box.width), Math.round(box.height)] }
+    const before = await size()
+    await screen.click({ button: 'right', position: { x: 6, y: 6 } })
+    await page.getByRole('menuitem', { name: 'Arrange parts' }).click()
+    await page.waitForTimeout(300)
+    assert.deepEqual(await size(), before, 'Arrange parts should not change the size of a screen')
+    await menuClick('undo')
+  }
+
+  // Align works on the parts that are picked, and a part that is picked with the part it is in goes with it, so nothing moves twice or leaves its parent.
+  {
+    const places = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.react-flow__node-wire')].map((e) => { const r = e.getBoundingClientRect(); return [e.getAttribute('data-id'), [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]] })))
+    const before = await places()
+    const parts = page.locator('.react-flow__node-wire')
+    await parts.first().click({ position: { x: 6, y: 6 } })
+    await parts.nth(1).click({ position: { x: 4, y: 4 }, modifiers: ['Shift'], force: true })
+    await page.getByRole('button', { name: 'Align', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Right', exact: true }).click()
+    await page.waitForTimeout(300)
+    assert.deepEqual(await places(), before, 'Align with a screen and a part inside it picked should move and resize nothing')
+    await page.locator('.react-flow__pane').click({ position: { x: 3, y: 3 } })
+  }
+
   // The Pan button moves the view when it is dragged from anywhere, even on a screen, and moves nothing else. Zoom to screen fits the whole screen.
   {
     const screen = page.locator('.react-flow__node-wire').first()

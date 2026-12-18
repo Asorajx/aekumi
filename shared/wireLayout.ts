@@ -40,7 +40,7 @@ const up = (n: number) => Math.ceil(n / STEP) * STEP
 const HEADED: readonly WireKind[] = ['screen', 'card', 'modal', 'container']
 
 // The size a part has when it is not given: the one its kind starts with, a screen's from its device, and wider for a long text.
-function natural(p: LayoutIn): { width: number; height: number } {
+export function natural(p: LayoutIn): { width: number; height: number } {
   if (p.kind === 'screen') return sizeOf(p.device ?? 'desktop')
   const meta = WIRE[p.kind]
   const wide = ['button', 'link', 'badge', 'heading', 'text', 'checkbox', 'radio', 'switch', 'alert'].includes(p.kind)

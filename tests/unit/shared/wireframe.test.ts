@@ -4,7 +4,8 @@ import type { Diagram } from '../../../shared/schema'
 import { canPlaceInDiagram, refusal } from '../../../shared/relationshipRules'
 import { checkModel } from '../../../shared/modelIntegrity'
 import { DEVICES, hasField, WIRE, WIRE_KINDS } from '../../../shared/wireKinds'
-import { descendants, parentFor } from '../../../shared/wireframe'
+import { alignScope, descendants, parentFor } from '../../../shared/wireframe'
+import { distribute } from '../../../shared/align'
 
 
 /* =========================
@@ -110,5 +111,36 @@ describe('checkModel for a wireframe', () => {
   it('refuses a part that is on two diagrams', () => {
     const second: Diagram = { id: 'w2', type: 'wireframe', name: 'Other', nodes: [{ elementId: 's', x: 0, y: 0 }] }
     expect(checkModel(state([part('s', 'screen')], [wf('s'), second])).length).toBeGreaterThan(0)
+  })
+})
+
+
+/* =========================
+   Aligning and distributing parts
+   ========================= */
+
+describe('the parts that Align and Distribute work on', () => {
+  // A screen holding a container (with a button) and two cards.
+  const parents = { screen: null, box: 'screen', button: 'box', one: 'screen', two: 'screen' }
+
+  it('moves a part picked with the part it is in only through that part', () => {
+    expect(alignScope(parents, ['box', 'button', 'one']).moved).toEqual(['box', 'one'])
+  })
+
+  it('does not treat the screen or the parts inside a picked part as obstacles', () => {
+    const { obstacles } = alignScope(parents, ['box', 'one'])
+    expect(obstacles('screen')).toBe(false)
+    expect(obstacles('button')).toBe(false)
+    expect(obstacles('two')).toBe(true)
+  })
+
+  it('spreads parts out inside their screen without sending them past what holds them', () => {
+    const screen = { id: 'screen', x: 0, y: 0, width: 800, height: 500 }
+    const boxes = [{ id: 'box', x: 40, y: 80, width: 300, height: 160 }, { id: 'one', x: 380, y: 290, width: 240, height: 140 }, { id: 'two', x: 440, y: 80, width: 240, height: 140 }]
+    const { obstacles } = alignScope(parents, ['box', 'one', 'two'])
+    const moves = distribute(boxes, 'horizontal', [screen].filter((b) => obstacles(b.id)))
+    expect(Math.max(...moves.map((m) => m.x))).toBeLessThan(800)
+    const withScreen = distribute(boxes, 'horizontal', [screen])
+    expect(Math.max(...withScreen.map((m) => m.x))).toBeGreaterThanOrEqual(800)
   })
 })

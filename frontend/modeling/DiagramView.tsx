@@ -9,7 +9,7 @@ import { planArrange, releaseEnds } from '../../shared/arrange'
 import type { Placed } from '../../shared/arrange'
 import { matchSize } from '../../shared/sizing'
 import { groupMates, groupsOf } from '../../shared/groups'
-import { alignGuides, descendants } from '../../shared/wireframe'
+import { alignGuides, alignScope, descendants } from '../../shared/wireframe'
 import { WIRE, WIRE_CATEGORIES, WIRE_KINDS } from '../../shared/wireKinds'
 import { WIRE_PATTERNS } from '../../shared/wirePatterns'
 import type { Guides } from '../../shared/wireframe'
@@ -788,15 +788,8 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
   const arrange = (moves: (boxes: Box[], others: Box[]) => Move[]) => {
     // On a wireframe a part that is picked with the part it is inside goes with it, and no part changes the part it is in.
     const wireframe = diagram.type === 'wireframe'
-    const holders = (id: string) => {
-      const found: string[] = []
-      for (let up = (elements[id] as { parentId?: string | null }).parentId; up; up = (elements[up] as { parentId?: string | null }).parentId) found.push(up)
-      return found
-    }
-    const inside = (id: string) => holders(id).some((up) => pickedIds.includes(up))
-    // The parts that hold a picked part are not in its way, and neither are the parts inside it.
-    const around = (id: string) => inside(id) || pickedIds.some((up) => holders(up).includes(id))
-    const drawn = (picked: boolean) => nodes.flatMap((n): Box[] => (!!n.selected === picked && n.type !== 'suggested' && elements[n.id]?.type !== 'system_boundary' && !(wireframe && (picked ? inside(n.id) : around(n.id))) && n.measured?.width && n.measured.height ? [{ id: n.id, x: n.position.x, y: n.position.y, width: n.measured.width, height: n.measured.height }] : []))
+    const scope = alignScope(Object.fromEntries(Object.values(elements).flatMap((e) => (e.type === 'wire' ? [[e.id, e.parentId] as const] : []))), pickedIds)
+    const drawn = (picked: boolean) => nodes.flatMap((n): Box[] => (!!n.selected === picked && n.type !== 'suggested' && elements[n.id]?.type !== 'system_boundary' && !(wireframe && (picked ? !scope.moved.includes(n.id) : !scope.obstacles(n.id))) && n.measured?.width && n.measured.height ? [{ id: n.id, x: n.position.x, y: n.position.y, width: n.measured.width, height: n.measured.height }] : []))
     commitMoves(moves(drawn(true), drawn(false)).map((m) => ({ elementId: m.id, x: m.x, y: m.y })), undefined, wireframe)
   }
   const alignItem = (label: string, how: Alignment): ContextItem => ({ label, onSelect: () => arrange((boxes) => align(boxes, how)) })

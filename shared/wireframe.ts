@@ -25,6 +25,21 @@ export function descendants(parents: Record<string, string | null | undefined>, 
   return found
 }
 
+// Which parts Align and Distribute work on. A picked part that is inside another picked part goes with it, so it is not moved by itself. The parts that
+// hold a picked part, and the parts inside it, are not in its way, so only the rest are obstacles.
+export function alignScope(parents: Record<string, string | null | undefined>, picked: string[]): { moved: string[]; obstacles: (id: string) => boolean } {
+  const holders = (id: string) => {
+    const found: string[] = []
+    for (let up = parents[id]; up; up = parents[up]) found.push(up)
+    return found
+  }
+  const inPicked = (id: string) => holders(id).some((up) => picked.includes(up))
+  return {
+    moved: picked.filter((id) => !inPicked(id)),
+    obstacles: (id) => !picked.includes(id) && !inPicked(id) && !picked.some((up) => holders(up).includes(id)),
+  }
+}
+
 const inside = (outer: Rect, inner: Rect) =>
   inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height
 

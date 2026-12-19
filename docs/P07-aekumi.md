@@ -211,13 +211,10 @@ The automated tests are in [tests/unit](../tests/unit), [tests/e2e/smoke.mjs](..
 
 ## 9. Lessons Learned
 
-- Settle the core data model before building on it. Storing each element once made every later diagram type easier to add, and changing that later would have meant rewriting most of them.
+- Plan the file format's upgrade path early. Seven upgrade steps built up during development before they were folded into one starting version, and older project files no longer open.
 - Design for failure from the start. Holding changes after a failed write was added once the app already worked, and it touched how every change is saved.
 - Plan short rounds of real use alongside automated tests. Using the app for real work found problems the tests did not, such as typing going in front of a new name.
-- Use unit tests for logic and end-to-end tests for whole tasks. End-to-end tests catch what matters most to users, but they are slower and easier to break.
-- Measure before changing behaviour that is hard to judge by eye. Counting problems in drawn diagrams showed which changes helped, and stopped a fix in one place from quietly making another worse.
-- Keep manual editing first-class. Every automatic step, such as Arrange or line routing, leaves what the user placed by hand where it is.
-- Treat a flaky test as a question, not noise. The failing check was a real fault in the test, found by logging what was on screen when it failed, and fixing it did not need the check to be loosened.
+- Keep a baseline that catches regressions in drawn results. A script counts overlaps, lines on boxes and crossings on made-up diagrams, which showed which changes helped and stopped a fix in one place from quietly making another worse.
 - Ship the update mechanism in the first release. Version 0.1.0 had none, so moving from it needs a manual install.
 
 ## 10. Future Improvements

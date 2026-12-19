@@ -501,8 +501,12 @@ function Diagram({ diagramId, focus, onSelect, onOpenTask, onOpenDiagram, onShow
   }, [presenting?.screenId]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (presenting) return
-    if (viewBefore.current) setViewport(viewBefore.current)
-    viewBefore.current = null
+    // The panels come back first and move the view to keep what is drawn where it is, so the old view is put back after that.
+    const timer = setTimeout(() => {
+      if (viewBefore.current) setViewport(viewBefore.current)
+      viewBefore.current = null
+    }, 50)
+    return () => clearTimeout(timer)
   }, [!!presenting]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!presenting) return

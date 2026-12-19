@@ -3374,6 +3374,8 @@ section('wireframe', [], async () => {
     await page.keyboard.press('Control+1')
     await page.waitForTimeout(300)
     await page.locator('.react-flow__node-wire', { hasText: 'Go' }).first().click({ force: true })
+    const viewOf = () => page.evaluate(() => document.querySelector('.react-flow__viewport').style.transform)
+    const viewBefore = await viewOf()
     await page.getByRole('button', { name: 'Present', exact: true }).click()
     await eventually(async () => await page.evaluate(() => document.documentElement.classList.contains('presenting')), 'Present should start presenting')
     const shownText = () => page.evaluate(() => [...document.querySelectorAll('.react-flow__node-wire')].filter((n) => !n.classList.contains('hidden')).map((n) => n.textContent).join('|'))
@@ -3383,6 +3385,7 @@ section('wireframe', [], async () => {
     await eventually(async () => (await shownText()).includes('Reached') && !(await shownText()).includes('Hello'), 'a click on a button that goes to a screen should show that screen')
     await page.keyboard.press('Escape')
     await eventually(async () => !(await page.evaluate(() => document.documentElement.classList.contains('presenting'))) && (await page.locator('.statusbar').isVisible()), 'Escape should end presenting and bring the app back')
+    await eventually(async () => (await viewOf()) === viewBefore, 'the view should be the same after presenting as before')
     await menuClick('undo')
     await eventually(async () => (await page.locator('.react-flow__node-wire').count()) === kinds.length, 'one Undo should take the template parts away')
   }

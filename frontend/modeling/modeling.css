@@ -1656,7 +1656,8 @@ html:not(.ctrl-held) .react-flow__node[data-self-refused] .anchor.connectingto:n
 .presenting .toolbar-slot,
 .presenting .workspace-row > :not(.main),
 .presenting .statusbar,
-.presenting .page {
+.presenting .page,
+.presenting .wire-events {
   display: none;
 }
 

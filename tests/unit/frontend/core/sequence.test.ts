@@ -2,7 +2,7 @@ import { labelOf, layoutSequence, TOP, ROW } from '../../../../frontend/modeling
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Message } from '../../../../shared/schema'
 import type { Element, Op, Operation, Snapshot } from '../../../../shared/schema'
-import { addBar, addDiagram, deleteElement, deleteSequenceItems, updateMember, nudgeSequence, addMessage, deleteBar, deleteMessage, getModel, loadModel, moveMessage, placeElement, removeFromDiagram, resizeLifeline, setMessageKind, setMessageLabelWidth, undo, updateBar, updateMessage, removeMember, setCompartment, addMember, reconnectMessage, redo } from '../../../../frontend/core/model'
+import { addBar, addDiagram, deleteElement, deleteSequenceItems, updateMember, nudgeSequence, addMessage, deleteMessage, getModel, loadModel, placeElement, removeFromDiagram, resizeLifeline, setMessageKind, setMessageLabelWidth, undo, updateBar, updateMessage, removeMember, setCompartment, addMember, reconnectMessage, redo } from '../../../../frontend/core/model'
 import { settled } from './settled'
 
 
@@ -124,7 +124,7 @@ describe('sequence diagrams', () => {
     const id = sequence()
     const message = addMessage(id, { from: 'page', to: 'ctrl', text: 'finish', y: 300 })
     expect(getModel().diagrams[id].messages![0].y).toBe(300)
-    moveMessage(id, message, 420)
+    nudgeSequence(id, { bars: [], messages: [message] }, 0, 120)
     expect(getModel().diagrams[id].messages![0].y).toBe(420)
     undo()
     expect(getModel().diagrams[id].messages![0].y).toBe(300)
@@ -165,7 +165,7 @@ describe('sequence diagrams', () => {
     updateBar(id, bar, { width: 33 })
     expect(getModel().diagrams[id].bars![0].width).toBe(30)
     expect(getModel().diagrams[id].bars![0]).toMatchObject({ lifeline: 'ctrl', top: 180, bottom: 300 })
-    deleteBar(id, bar)
+    deleteSequenceItems(id, { bars: [bar], messages: [] })
     expect(getModel().diagrams[id].bars ?? []).toEqual([])
     undo()
     expect(getModel().diagrams[id].bars).toHaveLength(1)

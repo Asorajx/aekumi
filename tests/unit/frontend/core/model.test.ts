@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DiagramNode, Element, LineLook, Op, Snapshot } from '../../../../shared/schema'
 import { lineKey } from '../../../../frontend/core/reducer'
 import {
-  addClass, addMember, addRelationship, addTask, canReconnect, closeModel, deleteElement, deleteRelationship, getModel, loadModel, markSaved, moveNodes, moveTask, pasteAsReference, pasteElements, removeElementsFromDiagram, projectName, reconnectRelationship, redo, removeMember, resizeNode, setRelationshipType, setStereotype, undo, updateElement, updateLine, updateMember,
+  addClass, addMember, addRelationship, addTask, canReconnect, closeModel, deleteElement, getModel, loadModel, markSaved, moveNodes, moveTask, pasteAsReference, pasteElements, removeElementsFromDiagram, projectName, reconnectRelationship, redo, removeMember, resizeNode, setRelationshipType, setStereotype, undo, updateElement, updateLine, updateMember,
 } from '../../../../frontend/core/model'
 import { settled } from './settled'
 
@@ -429,7 +429,7 @@ describe('how a diagram draws a relationship', () => {
     second()
     updateLine('d1', 'r1', { dashed: true })
     updateLine('d2', 'r1', { width: 4 })
-    deleteRelationship('r1')
+    removeElementsFromDiagram('d1', [], ['r1'])
     expect(Object.keys(getModel().lines)).toHaveLength(0)
     undo()
     expect(look('r1', 'd1').dashed).toBe(true)

@@ -3381,6 +3381,7 @@ section('wireframe', [], async () => {
     const shownText = () => page.evaluate(() => [...document.querySelectorAll('.react-flow__node-wire')].filter((n) => !n.classList.contains('hidden')).map((n) => n.textContent).join('|'))
     await eventually(async () => (await shownText()).includes('Hello') && !(await shownText()).includes('Reached'), 'only the screen that was picked should be shown')
     assert.equal(await page.locator('.statusbar').isVisible(), false, 'the rest of the app should be hidden')
+    assert.equal(await page.locator('.wire-events:visible').count(), 0, 'the mark that a part has events should not show while presenting')
     await page.locator('.react-flow__node-wire', { hasText: 'Go' }).first().click({ force: true })
     await eventually(async () => (await shownText()).includes('Reached') && !(await shownText()).includes('Hello'), 'a click on a button that goes to a screen should show that screen')
     await page.keyboard.press('Escape')
@@ -4567,6 +4568,9 @@ section('migration', [], async () => {
 })
 
 section('shell', ['quick'], async () => {
+  // The stand-in that lets the screens run in a browser tab belongs to the development server only, so the build has none of it.
+  assert.equal(fs.readdirSync(path.join(process.cwd(), 'dist', 'frontend', 'assets')).some((f) => /webShim/.test(f)), false, 'the build should not contain the browser preview stand-in')
+
   // With nothing chosen yet, the model shows the sidebar, the properties panel and a status bar, and the board shows neither sidebar nor panel. The two
   // views are switched in the middle of the title bar, the sidebar and the panel have a key each, and a name on the board opens its element.
   {

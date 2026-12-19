@@ -1127,10 +1127,6 @@ export function updateBar(diagramId: string, barId: string, patch: Partial<Pick<
   saveSequence(diagramId, { bars: bars.map((b) => (b.id === barId ? { ...b, ...place } : b)) })
 }
 
-export function deleteBar(diagramId: string, barId: string) {
-  saveSequence(diagramId, { bars: (model.diagrams[diagramId].bars ?? []).filter((b) => b.id !== barId) })
-}
-
 // Where a lifeline is across, how wide its box is, and how far down the line goes from the top of the box.
 export function resizeLifeline(diagramId: string, elementId: string, size: { x?: number; width?: number; height?: number }) {
   const node = model.diagrams[diagramId].nodes.find((n) => n.elementId === elementId)
@@ -1195,14 +1191,6 @@ export function setMessageOperation(diagramId: string, messageId: string, operat
   if (!message || message.kind === 'return' || message.operationId === operationId || receiver?.type !== 'class') return
   if (!receiver.properties.operations.some((o) => o.id === operationId)) return
   saveMessages(diagramId, messages.map((m) => (m.id === messageId ? { ...m, operationId } : m)))
-}
-
-// Moves a message up or down. The order of the messages, and the bars on the lifelines, follow.
-export function moveMessage(diagramId: string, messageId: string, height: number) {
-  const y = onGrid(height)
-  const messages = model.diagrams[diagramId].messages ?? []
-  if (!messages.some((m) => m.id === messageId && m.y !== y)) return
-  saveMessages(diagramId, messages.map((m) => (m.id === messageId ? { ...m, y } : m)))
 }
 
 // Makes a message a call, an asynchronous message or a return. A call to a class, of either kind, is a call to one of its operations, and a
@@ -1317,10 +1305,6 @@ export function deleteTask(id: string) {
 }
 
 const nextPosition = () => Math.max(0, ...Object.values(model.tasks).map((t) => t.position)) + 1
-
-export function deleteRelationship(id: string) {
-  run([{ t: 'relationshipDelete', id }], [{ t: 'relationship', relationship: model.relationships[id] }, ...linesOf(id).map((line): Op => ({ t: 'line', line }))])
-}
 
 // How a diagram draws a relationship. Typing a width counts as one step. Another diagram that shows the same relationship
 // is not changed.

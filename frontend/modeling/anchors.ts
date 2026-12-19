@@ -17,7 +17,7 @@ export type Rect = { x: number; y: number; width: number; height: number; ellips
 export const SLOTS = [0.25, 0.5, 0.75]
 export const SIDES: Side[] = ['top', 'right', 'bottom', 'left']
 
-const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n))
+export const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n))
 const nearestSlot = (t: number) => SLOTS.reduce((best, slot) => (Math.abs(slot - t) < Math.abs(best - t) ? slot : best))
 
 export const centreOf = (r: Rect): Point => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 })

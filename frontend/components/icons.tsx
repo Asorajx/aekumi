@@ -16,15 +16,6 @@ const Icon = ({ size = 16, viewBox = '0 0 24 24', children }: { size?: Size; vie
 
 type Props = { size?: Size }
 
-export const MarkIcon = ({ size }: Props) => (
-  <Icon size={size} viewBox="0 0 32 32">
-    <rect x="3" y="3" width="10" height="8" rx="2" />
-    <rect x="19" y="3" width="10" height="8" rx="2" />
-    <rect x="19" y="21" width="10" height="8" rx="2" />
-    <path d="M13 7h6M8 11v6a4 4 0 0 0 4 4h7" />
-  </Icon>
-)
-
 // The flat line of the plus and the minus of a folder. The upright line is the stem of the tree, drawn with the tree, so the sign and the tree are one
 // line. It is a border, like the lines of the tree, so both are drawn at the same width on every screen. An icon drawn as a picture is not.
 export const ToggleIcon = () => <span className="toggle" aria-hidden="true" />
@@ -203,17 +194,6 @@ export const MoreIcon = ({ size }: Props) => (
     <circle cx="5" cy="12" r="1" fill="currentColor" />
     <circle cx="12" cy="12" r="1" fill="currentColor" />
     <circle cx="19" cy="12" r="1" fill="currentColor" />
-  </Icon>
-)
-
-export const GripIcon = ({ size }: Props) => (
-  <Icon size={size}>
-    <circle cx="9" cy="7" r="1" fill="currentColor" />
-    <circle cx="15" cy="7" r="1" fill="currentColor" />
-    <circle cx="9" cy="12" r="1" fill="currentColor" />
-    <circle cx="15" cy="12" r="1" fill="currentColor" />
-    <circle cx="9" cy="17" r="1" fill="currentColor" />
-    <circle cx="15" cy="17" r="1" fill="currentColor" />
   </Icon>
 )
 

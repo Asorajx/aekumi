@@ -12,6 +12,9 @@ export const STEP = GRID / 4
 // A position or a size on the grid, so no coordinate is ever fractional or off by a few units.
 export const onGrid = (value: number) => Math.round(value / STEP) * STEP
 
+// A size rounded up to the next step, so a box is never smaller than what it holds.
+export const up = (value: number) => Math.ceil(value / STEP) * STEP
+
 // A distance moved, in whole steps.
 export const stepped = (distance: number) => Math.round(distance / STEP) * STEP
 

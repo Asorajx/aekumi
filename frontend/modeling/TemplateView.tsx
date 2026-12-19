@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { plural } from '../../shared/plural'
 import { parseTemplate, toTemplate } from '../../shared/template'
 import type { Problem, Template, TemplateScope } from '../../shared/template'
 import { templateGuide } from '../../shared/templateGuide'
@@ -39,8 +40,6 @@ function Problems({ items, title }: { items: Problem[]; title: string }) {
     </>
   )
 }
-
-const plural = (n: number, noun: string) => (n === 1 ? `1 ${noun}` : `${n} ${noun}s`)
 
 // The words on the Apply button, and what happened when it was pressed.
 const summary = (updates: number, added: Review['additions'], withNew: boolean) => {

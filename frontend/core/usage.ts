@@ -1,3 +1,4 @@
+import { plural } from '../../shared/plural'
 import { isOwned } from '../../shared/schema'
 import type { Model } from './reducer'
 
@@ -12,10 +13,9 @@ export function describeUsage(m: Pick<Model, 'diagrams' | 'tasks' | 'relationshi
   const tasks = Object.values(m.tasks).filter((t) => t.elementIds.includes(elementId)).length
   const connections = Object.values(m.relationships).filter((r) => r.from === elementId || r.to === elementId).length
 
-  const count = (n: number, noun: string) => (n === 1 ? `1 ${noun}` : `${n} ${noun}s`)
   const parts = [diagrams.length ? `On ${diagrams.join(', ')}` : 'On no diagram']
-  if (connections) parts.push(count(connections, 'connection'))
-  if (tasks) parts.push(count(tasks, 'task'))
+  if (connections) parts.push(plural(connections, 'connection'))
+  if (tasks) parts.push(plural(tasks, 'task'))
   return parts.join(' · ')
 }
 
@@ -32,7 +32,6 @@ export const tasksWith = (m: Pick<Model, 'tasks'>, elementId: string) =>
    Questions before deleting
    ========================= */
 
-const count = (n: number, noun: string) => (n === 1 ? `1 ${noun}` : `${n} ${noun}s`)
 // A, B and C.
 const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
 
@@ -46,8 +45,8 @@ export function deleteElementQuestion(m: Pick<Model, 'elements' | 'diagrams' | '
   const tasks = Object.values(m.tasks).filter((t) => t.elementIds.includes(elementId)).length
   const calls = Object.values(m.diagrams).some((d) => d.messages?.some((message) => message.to === elementId))
   const parts = [
-    `${diagrams.length ? `It is removed from ${list(diagrams)}` : 'It is on no diagram'}${connections ? `, and its ${count(connections, 'connection')} ${connections === 1 ? 'is' : 'are'} deleted` : ''}.`,
-    tasks ? `${count(tasks, 'task')} ${tasks === 1 ? 'is' : 'are'} kept, without the link to it.` : '',
+    `${diagrams.length ? `It is removed from ${list(diagrams)}` : 'It is on no diagram'}${connections ? `, and its ${plural(connections, 'connection')} ${connections === 1 ? 'is' : 'are'} deleted` : ''}.`,
+    tasks ? `${plural(tasks, 'task')} ${tasks === 1 ? 'is' : 'are'} kept, without the link to it.` : '',
     calls ? 'Calls to it in sequence diagrams keep their words.' : '',
   ]
   return { title: `Delete ${element.name} from the model?`, detail: parts.filter(Boolean).join(' ') }
@@ -61,7 +60,7 @@ export function deleteDiagramQuestion(m: Pick<Model, 'elements' | 'diagrams'>, d
   const wireParts = diagram.nodes.filter((n) => m.elements[n.elementId]?.type === 'wire').length
   const others = diagram.nodes.length - notes - wireParts
   const parts = [
-    `${others ? 'The diagram and how its lines are drawn are deleted' : 'The diagram is deleted'}${notes ? `, with its ${count(notes, 'note')}` : ''}${wireParts ? `, with its ${count(wireParts, 'part')}` : ''}.`,
+    `${others ? 'The diagram and how its lines are drawn are deleted' : 'The diagram is deleted'}${notes ? `, with its ${plural(notes, 'note')}` : ''}${wireParts ? `, with its ${plural(wireParts, 'part')}` : ''}.`,
     others ? 'The elements and connections on it stay in the model.' : '',
   ]
   return { title: `Delete ${diagram.name}?`, detail: parts.filter(Boolean).join(' ') }

@@ -3305,6 +3305,7 @@ section('wireframe', [], async () => {
   // Align works on the parts that are picked, and a part that is picked with the part it is in goes with it, so nothing moves twice or leaves its parent.
   {
     const places = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.react-flow__node-wire')].map((e) => { const r = e.getBoundingClientRect(); return [e.getAttribute('data-id'), [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]] })))
+    await page.waitForTimeout(300)
     const before = await places()
     const parts = page.locator('.react-flow__node-wire')
     await parts.first().click({ position: { x: 6, y: 6 } })

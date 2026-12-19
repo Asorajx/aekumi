@@ -16,7 +16,7 @@ import { planPattern } from '../../shared/wirePatterns'
 import { formatOperation, parseOperation } from '../modeling/attributeText'
 import { apartFrom, LOOP_FROM, LOOP_TO, sameCross } from '../modeling/loop'
 import { labelOf } from '../modeling/sequence'
-import { onGrid, STEP } from '../../shared/grid'
+import { onGrid, up } from '../../shared/grid'
 import { moveFragment, newFragment, tidyFragment } from '../../shared/fragments'
 import { matchOperation } from '../../shared/operationMatch'
 import type { Box } from '../../shared/fragments'
@@ -797,7 +797,6 @@ function growOps(diagramId: string, started: string[], placed: DiagramNode[], pa
     const holder = parentId ? model.elements[parentId] : undefined
     if (!child || !parent || holder?.type !== 'wire' || holder.properties.kind === 'screen' || holder.properties.fixed || child.width === undefined || child.height === undefined || parent.width === undefined || parent.height === undefined) continue
     const padding = holder.properties.layout?.padding ?? (holder.properties.layout?.direction === 'row' ? LAYOUT_PADDING / 2 : LAYOUT_PADDING)
-    const up = (n: number) => Math.ceil(n / STEP) * STEP
     const width = Math.max(parent.width, up(child.x + child.width + padding - parent.x))
     const height = Math.max(parent.height, up(child.y + child.height + padding - parent.y))
     if (width === parent.width && height === parent.height) continue
@@ -1111,9 +1110,6 @@ const saveMessages = (diagramId: string, messages: Message[], extra?: { ops: Op[
 
 // How long a bar is when it is added without a length.
 const BAR_LENGTH = 40
-
-// Whether a lifeline has a bar at a height.
-export const busyAt = (bars: Bar[] | undefined, lifeline: string, y: number) => !!bars?.some((b) => b.lifeline === lifeline && b.top <= y && y <= b.bottom)
 
 // Adds a bar to a lifeline. Returns its id.
 export function addBar(diagramId: string, lifeline: string, top: number, bottom = top + BAR_LENGTH, width?: number) {

@@ -1,4 +1,5 @@
 import { formatAttribute, formatOperation, labelOf } from './memberText'
+import { plural } from './plural'
 import type { NoteStyle, Visibility, WireProps } from './schema'
 import type { Problem, Template, TemplateSource } from './template'
 import { checkTemplate, identityOf, referencesOf } from './templateCheck'
@@ -43,7 +44,6 @@ export type Review = { problems: Problem[]; warnings: Problem[]; updates: Update
 
 const noAdditions = (): Additions => ({ lines: [], elements: 0, relationships: 0, diagrams: 0, notes: 0, messages: 0, placements: 0, parts: 0 })
 const kind = (type: string) => type.replace('_', ' ')
-const plural = (n: number, noun: string) => (n === 1 ? `1 ${noun}` : `${n} ${noun}s`)
 const quote = (text: string) => `"${text}"`
 const change = (label: string, from: string, to: string) => `${label}: ${quote(from)} → ${quote(to)}`
 

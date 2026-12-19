@@ -87,21 +87,6 @@
   margin-left: calc(-1 * var(--space-2));
 }
 
-/* A button that opens a list, with an arrow after its name. */
-.button-menu {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-/* The Add button comes first, then Undo and Redo. */
-.button-add {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin-right: var(--space-2);
-}
-
 /* React Flow follows the operating system theme unless told otherwise, so it is pinned to light and */
 /* given the app's colours. */
 /* The sheet is the white page under the nodes. The grid lines are drawn inside it. */
@@ -1405,13 +1390,6 @@ html:not(.ctrl-held) .react-flow__node[data-self-refused] .anchor.connectingto:n
   stroke: var(--accent);
   stroke-width: 1;
   pointer-events: none;
-}
-
-/* The anchors on a bar, where a message can start. */
-.seq-anchor {
-  fill: var(--surface);
-  stroke: var(--accent);
-  cursor: crosshair;
 }
 
 .seq-bar:hover,

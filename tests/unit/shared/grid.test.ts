@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STEP, followed, nudge, onGrid, place, stepped } from '../../../shared/grid'
+import { STEP, followed, nudge, onGrid, place, stepped, up } from '../../../shared/grid'
 
 
 /* =========================
@@ -35,5 +35,10 @@ describe('snapping', () => {
 
   it('has one step for every diagram', () => {
     expect(STEP).toBe(10)
+  })
+
+  it('rounds a size up to the next step and keeps one that is already on it', () => {
+    expect(up(61)).toBe(70)
+    expect(up(60)).toBe(60)
   })
 })

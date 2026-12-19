@@ -507,16 +507,6 @@
   }
 }
 
-.tree-label {
-  padding: var(--space-3) var(--space-2) var(--space-1);
-  color: var(--text-faint);
-  font-size: var(--text-sm);
-}
-
-.sidebar li.tree-label:hover {
-  background: none;
-}
-
 /* The draggable edge of the sidebar. It takes no space of its own, so the layout does not change. */
 .resizer {
   position: relative;
@@ -712,28 +702,10 @@
   color: var(--text-muted);
 }
 
-.properties .section-label ~ .section-label,
-.properties .panel-usages {
+.properties .section-label ~ .section-label {
   margin-top: var(--space-1);
   padding-top: var(--space-3);
   border-top: 1px solid var(--border-strong);
-}
-
-/* The two views of the panel, and the button that closes it at the far right. */
-.panel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.panel-head {
-  gap: var(--space-2);
-}
-
-/* Both rows of tabs are as wide as each other: the panel, less the button that closes it. */
-.panel-head .tabs {
-  flex: 1;
-  min-width: 0;
 }
 
 .panel-tabs {
@@ -741,7 +713,6 @@
   width: calc(100% - 32px);
 }
 
-.panel-head .tabs button,
 .panel-tabs button {
   flex: 1;
   min-width: 0;
@@ -1119,29 +1090,6 @@ body.dock-dragging * {
   width: auto;
 }
 
-.panel-usages {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.panel-usages summary {
-  list-style: none;
-  cursor: pointer;
-}
-
-.panel-usages summary::-webkit-details-marker {
-  display: none;
-}
-
-.panel-usages summary svg {
-  transition: transform var(--transition);
-}
-
-.panel-usages[open] summary svg {
-  transform: rotate(90deg);
-}
-
 /* The suggestions under a field. */
 .properties label:has(.field-suggestions) {
   position: relative;
@@ -1191,14 +1139,6 @@ body.dock-dragging * {
 .panel-link-detail {
   color: var(--text-faint);
   font-size: var(--text-xs);
-}
-
-/* An event of a part of a wireframe: what happens, and to what, one under the other. */
-.panel-event {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding-bottom: var(--space-2);
 }
 
 .attribute-row {
@@ -1363,15 +1303,6 @@ body.dock-dragging * {
 
 .inspector .segmented {
   background: var(--field);
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
 }
 
 /* The picture of the type is on a tile, as in the Palette, with the fields that name the part stacked beside it. */

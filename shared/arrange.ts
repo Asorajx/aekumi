@@ -1,4 +1,4 @@
-import { onGrid, STEP } from './grid'
+import { onGrid, up } from './grid'
 import { formatAttribute, formatOperation } from './memberText'
 import { BOX_GAP, labelSize, layoutBoxes } from './layout'
 import { neaten } from './neaten'
@@ -33,7 +33,6 @@ const ACTOR_GAP = 80
 const NOTE_GAP = 60
 const NOTE_ROW = 800
 
-const up = (value: number) => Math.ceil(value / STEP) * STEP
 const finite = (b: ArrangeBox) => [b.x, b.y, b.width, b.height].every(Number.isFinite)
 
 // The line as an edge for the layout. What is inherited or realised comes first.

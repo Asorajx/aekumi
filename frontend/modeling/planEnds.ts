@@ -1,5 +1,5 @@
 import type { Anchor } from '../../shared/schema'
-import { centreOf, endpoints, pointOn, SIDES, spreadEnds } from './anchors'
+import { centreOf, clamp, endpoints, pointOn, SIDES, spreadEnds } from './anchors'
 import type { Line, Point, Rect } from './anchors'
 import { OUTER } from './elbow'
 import { crossesBox, routeBetween } from './keepEnds'
@@ -45,8 +45,6 @@ const WORTH = 5
 
 const ALONG: Record<Side, 'x' | 'y'> = { left: 'y', right: 'y', top: 'x', bottom: 'x' }
 const size = (r: Rect, axis: 'x' | 'y') => (axis === 'x' ? r.width : r.height)
-const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n))
-
 
 /* =========================
    Places along a side

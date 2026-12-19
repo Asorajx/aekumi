@@ -1,4 +1,4 @@
-import { onGrid, STEP } from './grid'
+import { onGrid, STEP, up } from './grid'
 import type { Fragment, FragmentKind } from './schema'
 
 
@@ -20,7 +20,6 @@ export const WRAP_PAD = 30
 export type Box = { left: number; right: number; top: number; bottom: number }
 
 const down = (value: number) => Math.floor(value / STEP) * STEP
-const up = (value: number) => Math.ceil(value / STEP) * STEP
 
 // A fragment that is right: every edge on the grid, at least the least width and height, and for an alt the dividing line inside, a least part
 // from each edge. An alt that has no line gets one in the middle. A loop or an opt has none. The left and top stay where they are, and the

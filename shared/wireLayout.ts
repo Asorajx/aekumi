@@ -1,4 +1,4 @@
-import { onGrid, STEP } from './grid'
+import { onGrid, STEP, up } from './grid'
 import { sizeOf, WIRE } from './wireKinds'
 import type { Device, WireKind } from './wireKinds'
 
@@ -36,7 +36,6 @@ const HEADER = 30 // The room a container keeps at its top for its text.
 const CHARACTER = 7.5
 const ITEM_HEIGHT = 26 // The room an entry of a list takes.
 
-const up = (n: number) => Math.ceil(n / STEP) * STEP
 const HEADED: readonly WireKind[] = ['screen', 'card', 'modal', 'container']
 
 // The size a part has when it is not given: the one its kind starts with, a screen's from its device, and wider for a long text.
